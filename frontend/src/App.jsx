@@ -1,33 +1,91 @@
 import React, { useEffect, useState, useRef } from "react";
-import { Ticket, CreditCard, ShieldAlert, CheckCircle2, Sparkles, RefreshCw, Flame, Users } from "lucide-react";
+import {
+  Ticket,
+  CreditCard,
+  ShieldAlert,
+  CheckCircle2,
+  Sparkles,
+  RefreshCw,
+  Flame,
+  Search,
+  MapPin,
+  Clock,
+  Film,
+  RotateCcw,
+  Menu,
+  X,
+  User,
+  Mail,
+  Phone,
+  LogOut,
+  Calendar,
+  Star,
+  Tv,
+  Trophy,
+  Music,
+  ChevronRight,
+  Database,
+} from "lucide-react";
 
 const GATEWAY_URL = "https://bookmyshow-self-healing.onrender.com";
 const ROWS = ["A", "B", "C", "D", "E"];
 const COLS = [1, 2, 3, 4, 5, 6, 7, 8];
+const TOTAL_SEATS = ROWS.length * COLS.length;
 
 export default function App() {
   const [movies, setMovies] = useState([]);
   const [selectedMovieId, setSelectedMovieId] = useState(null);
   const [selectedSeats, setSelectedSeats] = useState([]);
   const [bookings, setBookings] = useState([]);
+
+  // Clean empty checkout fields (no hardcoded defaults)
   const [userName, setUserName] = useState("");
-  const [userEmail, setUserEmail] = useState("shakil@bookmyshow.in");
+  const [userEmail, setUserEmail] = useState("");
+  const [userPhone, setUserPhone] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("UPI");
   const [upiId, setUpiId] = useState("");
   const [cardNumber, setCardNumber] = useState("");
+
+  // UI Drawers & Modals
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [activeCategory, setActiveCategory] = useState("Movies");
   const [loading, setLoading] = useState(false);
   const [gatewayAlert, setGatewayAlert] = useState(null);
   const [conflictModal, setConflictModal] = useState(null);
   const [latestTicket, setLatestTicket] = useState(null);
   const [paymentChaos, setPaymentChaos] = useState(false);
   const [circuitState, setCircuitState] = useState("CLOSED");
+
+  // Search, City & Language Filters
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedCity, setSelectedCity] = useState("All Cities");
+  const [selectedLang, setSelectedLang] = useState("All");
+
   const isAdmin = new URLSearchParams(window.location.search).get("admin") === "true";
-  const [myTicketIds, setMyTicketIds] = useState(() => JSON.parse(localStorage.getItem("bms_my_tickets") || "[]"));
+
+  // Persistent User Profile & Ticket Wallet stored in Profile Icon Drawer
+  const [savedProfile, setSavedProfile] = useState(() =>
+    JSON.parse(localStorage.getItem("ibs_user_profile") || "null")
+  );
+  const [myTicketIds, setMyTicketIds] = useState(() =>
+    JSON.parse(localStorage.getItem("ibs_my_tickets") || "[]")
+  );
+
   const selectedSeatsRef = useRef(selectedSeats);
+  const seatSectionRef = useRef(null);
 
   useEffect(() => {
     selectedSeatsRef.current = selectedSeats;
   }, [selectedSeats]);
+
+  useEffect(() => {
+    if (savedProfile) {
+      if (!userName && savedProfile.name) setUserName(savedProfile.name);
+      if (!userEmail && savedProfile.email) setUserEmail(savedProfile.email);
+      if (!userPhone && savedProfile.phone) setUserPhone(savedProfile.phone);
+    }
+  }, [savedProfile]);
 
   const selectedMovie = movies.find((m) => m._id === selectedMovieId) || null;
 
@@ -59,9 +117,7 @@ export default function App() {
       if (res.ok) {
         const st = await res.json();
         setCircuitState(st.circuit_state);
-        if (st.circuit_state === "CLOSED") {
-          setPaymentChaos(false);
-        }
+        if (st.circuit_state === "CLOSED") setPaymentChaos(false);
       }
     } catch {}
   }
@@ -81,24 +137,90 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!selectedMovie) return;
-    if (conflictModal) return;
-    const conflict = selectedSeatsRef.current.filter((s) => selectedMovie.bookedSeats.includes(s));
+    if (!selectedMovie || conflictModal) return;
+    const conflict = selectedSeatsRef.current.filter((s) =>
+      selectedMovie.bookedSeats.includes(s)
+    );
     if (conflict.length > 0) {
-      setSelectedSeats((prev) => prev.filter((s) => !selectedMovie.bookedSeats.includes(s)));
+      setSelectedSeats((prev) =>
+        prev.filter((s) => !selectedMovie.bookedSeats.includes(s))
+      );
       setGatewayAlert({
         type: "warn",
         title: "Live Seat Sync",
         msg: `Seat ${conflict.join(", ")} was just booked by another user on the network!`,
       });
     }
-  }, [movies]);
+  }, [movies, conflictModal]);
 
   function toggleSeat(seat) {
     if (selectedMovie.bookedSeats.includes(seat)) return;
     setSelectedSeats((prev) =>
       prev.includes(seat) ? prev.filter((s) => s !== seat) : [...prev, seat]
     );
+  }
+
+  function handleSaveProfile(e) {
+    e.preventDefault();
+    const profileObj = {
+      name: userName.trim(),
+      email: userEmail.trim(),
+      phone: userPhone.trim(),
+      city: selectedCity,
+    };
+    setSavedProfile(profileObj);
+    localStorage.setItem("ibs_user_profile", JSON.stringify(profileObj));
+    setGatewayAlert({
+      type: "ok",
+      title: "Profile Saved",
+      msg: `Welcome ${profileObj.name || "Guest"}! Your profile & booked tickets are stored in your profile icon.`,
+    });
+  }
+
+  function handleClearProfile() {
+    setSavedProfile(null);
+    setUserName("");
+    setUserEmail("");
+    setUserPhone("");
+    setUpiId("");
+    setCardNumber("");
+    localStorage.removeItem("ibs_user_profile");
+  }
+
+  async function handleResetAllSeats() {
+    try {
+      const res = await fetch(`${GATEWAY_URL}/bms_booking/api/seats/reset`, {
+        method: "POST",
+      });
+      if (res.ok) {
+        setSelectedSeats([]);
+        selectedSeatsRef.current = [];
+        await fetchMovies();
+        setGatewayAlert({
+          type: "ok",
+          title: "All Theatre Seats Opened",
+          msg: "Every seat across all shows has been unlocked and reopened for booking!",
+        });
+      }
+    } catch {}
+  }
+
+  async function handleLoad30Movies() {
+    try {
+      const res = await fetch(`${GATEWAY_URL}/bms_booking/api/movies/reseed`, {
+        method: "POST",
+      });
+      if (res.ok) {
+        setSelectedMovieId(null);
+        setSelectedSeats([]);
+        await fetchMovies();
+        setGatewayAlert({
+          type: "ok",
+          title: "30 Blockbuster Movies Loaded!",
+          msg: "All 30 shows across Chennai, Coimbatore, Bengaluru & Madurai are now live with 100% open seats.",
+        });
+      }
+    } catch {}
   }
 
   async function togglePaymentChaos() {
@@ -130,10 +252,15 @@ export default function App() {
     const totalAmount = selectedSeats.length * selectedMovie.price;
 
     try {
+      // Step 1: Atomic Pre-Payment Seat Hold
       const holdRes = await fetch(`${GATEWAY_URL}/bms_booking/api/seats/hold`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ movieId: selectedMovie._id, seats: selectedSeats, userName }),
+        body: JSON.stringify({
+          movieId: selectedMovie._id,
+          seats: selectedSeats,
+          userName,
+        }),
       });
       const holdData = await holdRes.json();
       if (!holdRes.ok) {
@@ -141,13 +268,16 @@ export default function App() {
           title: "Seat Unavailable — Payment Blocked",
           seats: [...selectedSeats],
           amount: totalAmount,
-          msg: holdData.message || "Another user locked or booked this seat a microsecond earlier. Your payment was NOT processed!",
+          msg:
+            holdData.message ||
+            "Another user locked or booked this seat a microsecond earlier. Your payment was NOT processed!",
         });
         await fetchMovies();
         setLoading(false);
         return;
       }
 
+      // Step 2: Payment Service (:5002)
       const payRes = await fetch(`${GATEWAY_URL}/bms_payment/api/pay`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -163,7 +293,14 @@ export default function App() {
       const payData = await payRes.json();
       await syncGatewayHealth();
 
-      if (!payRes.ok) { await fetch(`${GATEWAY_URL}/bms_booking/api/seats/release`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ movieId: selectedMovie._id, seats: selectedSeats }) }).catch(() => {}); }
+      if (!payRes.ok) {
+        await fetch(`${GATEWAY_URL}/bms_booking/api/seats/release`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ movieId: selectedMovie._id, seats: selectedSeats }),
+        }).catch(() => {});
+      }
+
       if (payRes.status === 503) {
         setGatewayAlert({
           type: "circuit",
@@ -184,13 +321,14 @@ export default function App() {
         return;
       }
 
+      // Step 3: Confirm Booking & Permanent Seat Lock
       const bookRes = await fetch(`${GATEWAY_URL}/bms_booking/api/bookings/confirm`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           movieId: selectedMovie._id,
           userName,
-          userEmail,
+          userEmail: userEmail || "guest@instantbook-show.in",
           seats: selectedSeats,
           amount: totalAmount,
           paymentId: payData.paymentId,
@@ -206,10 +344,21 @@ export default function App() {
         return;
       }
 
-      setLatestTicket(bookData); selectedSeatsRef.current = [];
+      // Auto-save user profile & ticket into Profile Drawer
+      const profileSnapshot = {
+        name: userName.trim(),
+        email: userEmail.trim(),
+        phone: userPhone.trim(),
+        city: selectedCity,
+      };
+      setSavedProfile(profileSnapshot);
+      localStorage.setItem("ibs_user_profile", JSON.stringify(profileSnapshot));
+
+      setLatestTicket(bookData);
+      selectedSeatsRef.current = [];
       const updatedIds = [bookData._id, ...myTicketIds];
       setMyTicketIds(updatedIds);
-      localStorage.setItem("bms_my_tickets", JSON.stringify(updatedIds));
+      localStorage.setItem("ibs_my_tickets", JSON.stringify(updatedIds));
       setSelectedSeats([]);
       await fetchMovies();
       await fetchBookings();
@@ -224,63 +373,432 @@ export default function App() {
     }
   }
 
+  const filteredMovies = movies.filter((m) => {
+    const q = searchQuery.toLowerCase().trim();
+    const matchesSearch =
+      !q ||
+      m.title.toLowerCase().includes(q) ||
+      m.genre.toLowerCase().includes(q) ||
+      m.theater.toLowerCase().includes(q) ||
+      m.language.toLowerCase().includes(q);
+    const matchesCity =
+      selectedCity === "All Cities" ||
+      m.theater.toLowerCase().includes(selectedCity.toLowerCase());
+    const matchesLang =
+      selectedLang === "All" ||
+      m.language.toLowerCase().includes(selectedLang.toLowerCase());
+    return matchesSearch && matchesCity && matchesLang;
+  });
+
+  const myBookings = bookings.filter((b) => myTicketIds.includes(b._id));
+  const visibleBookings = isAdmin ? bookings : myBookings;
+
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100">
-      <header className="border-b border-zinc-800 bg-zinc-900/90 sticky top-0 z-20 backdrop-blur">
-        <div className="max-w-6xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col">
+      {/* Main BookMyShow-style Header */}
+      <header className="border-b border-zinc-800 bg-zinc-900/95 sticky top-0 z-30 backdrop-blur">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+          {/* Left: Hamburger Menu + Brand */}
           <div className="flex items-center gap-3">
-            <div className="bg-rose-600 p-2 rounded-xl">
-              <Ticket className="w-6 h-6 text-white" />
-            </div>
-            <div>
-              <h1 className="text-xl font-extrabold tracking-tight flex items-center gap-2">
-                <span>
-                  book<span className="text-rose-500">my</span>show
-                </span>
-                <span
-                  className={`text-xs font-mono px-2 py-0.5 rounded border ${
-                    circuitState === "OPEN"
-                      ? "bg-rose-500/15 text-rose-400 border-rose-500/30"
-                      : circuitState === "HALF_OPEN"
-                      ? "bg-amber-500/15 text-amber-400 border-amber-500/30"
-                      : "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
-                  }`}
-                >
-                  GATEWAY: {circuitState}
-                </span>
-              </h1>
-              <p className="text-xs text-zinc-400 flex items-center gap-1.5 mt-0.5">
-                <Users className="w-3.5 h-3.5 text-sky-400" /> Multi-User Real-Time Sync • Self-Healing Protected
-              </p>
+            <button
+              onClick={() => setMenuOpen(true)}
+              className="p-2 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-rose-500/50 text-zinc-200 transition"
+              title="Open Menu"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+
+            <div
+              onClick={() => {
+                setSelectedMovieId(null);
+                setSearchQuery("");
+                setSelectedCity("All Cities");
+                setSelectedLang("All");
+              }}
+              className="flex items-center gap-2.5 cursor-pointer"
+            >
+              <div className="bg-gradient-to-br from-rose-600 to-pink-600 p-2 rounded-xl shadow-lg shadow-rose-600/20">
+                <Ticket className="w-5 h-5 text-white" />
+              </div>
+              <div>
+                <h1 className="text-lg sm:text-xl font-black tracking-tight flex items-center gap-2">
+                  <span>
+                    instant<span className="text-rose-500">book</span>-show
+                  </span>
+                  <span
+                    className={`hidden sm:inline-block text-[10px] font-mono px-2 py-0.5 rounded border ${
+                      circuitState === "OPEN"
+                        ? "bg-rose-500/15 text-rose-400 border-rose-500/30"
+                        : "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                    }`}
+                  >
+                    {circuitState}
+                  </span>
+                </h1>
+              </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            {isAdmin && (<button onClick={togglePaymentChaos}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition ${
-                paymentChaos || circuitState === "OPEN"
-                  ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
-                  : "bg-rose-500/20 text-rose-300 border-rose-500/40"
-              }`}
-            >
-              <Flame className="w-4 h-4" />
-              {paymentChaos || circuitState === "OPEN" ? "Heal Payment Server (:5002)" : "Simulate Payment Crash (:5002)"}</button>)}
+          {/* Center: Global Search Bar */}
+          <div className="flex-1 max-w-xl w-full order-3 lg:order-2">
+            <div className="relative">
+              <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search for Movies, Events, Cinemas, Genres (e.g. Coolie, IMAX, Chennai)..."
+                className="w-full pl-10 pr-9 py-2 rounded-xl bg-zinc-950 border border-zinc-800 focus:border-rose-500 focus:outline-none text-xs text-zinc-100 placeholder:text-zinc-500"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Right: City Dropdown + Profile Icon + Menu */}
+          <div className="flex items-center gap-2.5 order-2 lg:order-3">
+            <div className="flex items-center bg-zinc-950 border border-zinc-800 rounded-xl px-2.5 py-1.5">
+              <MapPin className="w-3.5 h-3.5 text-rose-500 mr-1.5 shrink-0" />
+              <select
+                value={selectedCity}
+                onChange={(e) => setSelectedCity(e.target.value)}
+                className="bg-transparent text-xs font-medium text-zinc-200 focus:outline-none cursor-pointer"
+              >
+                <option value="All Cities" className="bg-zinc-900">All Cities</option>
+                <option value="Chennai" className="bg-zinc-900">Chennai</option>
+                <option value="Coimbatore" className="bg-zinc-900">Coimbatore</option>
+                <option value="Bengaluru" className="bg-zinc-900">Bengaluru</option>
+                <option value="Madurai" className="bg-zinc-900">Madurai</option>
+              </select>
+            </div>
+
+            {/* Profile Icon Button (Opens Stored Profile & Tickets Drawer) */}
             <button
-              onClick={() => {
-                fetchMovies();
-                fetchBookings();
-                syncGatewayHealth();
-              }}
-              className="p-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300"
-              title="Sync Live Seats"
+              onClick={() => setProfileOpen(true)}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-rose-500/60 transition"
+              title="My Profile & Stored Tickets"
             >
-              <RefreshCw className="w-4 h-4" />
+              <div className="w-6 h-6 rounded-full bg-gradient-to-br from-rose-500 to-indigo-600 flex items-center justify-center text-xs font-bold text-white">
+                {savedProfile?.name ? savedProfile.name.charAt(0).toUpperCase() : <User className="w-3.5 h-3.5" />}
+              </div>
+              <span className="hidden sm:inline text-xs font-semibold text-zinc-200 max-w-[90px] truncate">
+                {savedProfile?.name || "Profile"}
+              </span>
+              {myBookings.length > 0 && (
+                <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-rose-600 text-white">
+                  {myBookings.length}
+                </span>
+              )}
             </button>
+          </div>
+        </div>
+
+        {/* Sub-Navigation Menu Bar + Language Filter Pills */}
+        <div className="bg-zinc-950 border-t border-zinc-800/80">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <nav className="flex items-center gap-5 overflow-x-auto">
+              {[
+                { label: "Movies", icon: Film },
+                { label: "Premieres", icon: Star },
+                { label: "Stream", icon: Tv },
+                { label: "Events", icon: Music },
+                { label: "Sports", icon: Trophy },
+              ].map((item) => {
+                const Icon = item.icon;
+                const active = activeCategory === item.label;
+                return (
+                  <button
+                    key={item.label}
+                    onClick={() => setActiveCategory(item.label)}
+                    className={`flex items-center gap-1.5 font-semibold whitespace-nowrap transition ${
+                      active ? "text-rose-400" : "text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" /> {item.label}
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="flex items-center gap-1.5 overflow-x-auto">
+              {["All", "Tamil", "English", "Hindi", "Malayalam", "Telugu"].map((lang) => (
+                <button
+                  key={lang}
+                  onClick={() => setSelectedLang(lang)}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition whitespace-nowrap ${
+                    selectedLang === lang
+                      ? "bg-rose-600 text-white"
+                      : "bg-zinc-900 text-zinc-400 hover:text-zinc-200 border border-zinc-800"
+                  }`}
+                >
+                  {lang}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </header>
 
-      
+      {/* Left Hamburger Navigation Drawer */}
+      {menuOpen && (
+        <div className="fixed inset-0 z-50 flex">
+          <div
+            className="fixed inset-0 bg-black/70 backdrop-blur-xs"
+            onClick={() => setMenuOpen(false)}
+          />
+          <aside className="relative w-72 max-w-[85vw] bg-zinc-900 border-r border-zinc-800 h-full p-5 flex flex-col justify-between z-10">
+            <div className="space-y-6">
+              <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
+                <div className="flex items-center gap-2">
+                  <Ticket className="w-5 h-5 text-rose-500" />
+                  <span className="font-black text-base">
+                    instant<span className="text-rose-500">book</span>-show
+                  </span>
+                </div>
+                <button
+                  onClick={() => setMenuOpen(false)}
+                  className="p-1.5 rounded-lg bg-zinc-800 text-zinc-400 hover:text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="space-y-1.5 text-xs">
+                <p className="text-[10px] uppercase tracking-wider text-zinc-500 font-bold px-2">
+                  Browse Categories
+                </p>
+                {["Movies", "Premieres", "Stream", "Events", "Sports"].map((cat) => (
+                  <button
+                    key={cat}
+                    onClick={() => {
+                      setActiveCategory(cat);
+                      setMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-semibold transition ${
+                      activeCategory === cat
+                        ? "bg-rose-600/20 text-rose-400 border border-rose-500/30"
+                        : "text-zinc-300 hover:bg-zinc-800"
+                    }`}
+                  >
+                    <span>{cat}</span>
+                    <ChevronRight className="w-4 h-4 opacity-60" />
+                  </button>
+                ))}
+              </div>
+
+              <div className="space-y-1.5 text-xs">
+                <p className="text-[10px] uppercase tracking-wider text-zinc-500 font-bold px-2">
+                  Quick City Switch
+                </p>
+                {["All Cities", "Chennai", "Coimbatore", "Bengaluru", "Madurai"].map((city) => (
+                  <button
+                    key={city}
+                    onClick={() => {
+                      setSelectedCity(city);
+                      setMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl font-medium transition ${
+                      selectedCity === city
+                        ? "bg-zinc-800 text-white"
+                        : "text-zinc-400 hover:bg-zinc-800/60"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <MapPin className="w-3.5 h-3.5 text-rose-500" /> {city}
+                    </span>
+                    {selectedCity === city && <span className="text-rose-400">●</span>}
+                  </button>
+                ))}
+              </div>
+
+              {isAdmin && (
+                <div className="space-y-2 pt-3 border-t border-zinc-800 text-xs">
+                  <p className="text-[10px] uppercase tracking-wider text-amber-400 font-bold px-2">
+                    Admin SRE Controls
+                  </p>
+                  <button
+                    onClick={() => {
+                      handleResetAllSeats();
+                      setMenuOpen(false);
+                    }}
+                    className="w-full py-2 px-3 rounded-xl bg-sky-500/20 text-sky-300 border border-sky-500/30 font-semibold flex items-center gap-2"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" /> Open All Theatre Seats
+                  </button>
+                  <button
+                    onClick={() => {
+                      handleLoad30Movies();
+                      setMenuOpen(false);
+                    }}
+                    className="w-full py-2 px-3 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold flex items-center gap-2"
+                  >
+                    <Database className="w-3.5 h-3.5" /> Load 30 Movies Catalog
+                  </button>
+                  <button
+                    onClick={() => {
+                      togglePaymentChaos();
+                      setMenuOpen(false);
+                    }}
+                    className="w-full py-2 px-3 rounded-xl bg-rose-500/20 text-rose-300 border border-rose-500/30 font-semibold flex items-center gap-2"
+                  >
+                    <Flame className="w-3.5 h-3.5" />
+                    {paymentChaos || circuitState === "OPEN" ? "Heal Payment (:5002)" : "Crash Payment (:5002)"}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <button
+              onClick={() => {
+                setMenuOpen(false);
+                setProfileOpen(true);
+              }}
+              className="w-full py-2.5 px-3 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-rose-500/50 text-xs font-semibold flex items-center justify-between"
+            >
+              <span className="flex items-center gap-2">
+                <User className="w-4 h-4 text-rose-500" /> My Profile & Tickets
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px]">
+                {myBookings.length}
+              </span>
+            </button>
+          </aside>
+        </div>
+      )}
+
+      {/* Right Profile Icon Drawer (Stores User Info + Booked Ticket Wallet) */}
+      {profileOpen && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <div
+            className="fixed inset-0 bg-black/70 backdrop-blur-xs"
+            onClick={() => setProfileOpen(false)}
+          />
+          <aside className="relative w-96 max-w-[92vw] bg-zinc-900 border-l border-zinc-800 h-full p-6 overflow-y-auto z-10 space-y-6">
+            <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-rose-500 to-indigo-600 flex items-center justify-center text-base font-black text-white">
+                  {savedProfile?.name ? savedProfile.name.charAt(0).toUpperCase() : <User className="w-5 h-5" />}
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-sm text-white">
+                    {savedProfile?.name || "Guest Movie Buff"}
+                  </h3>
+                  <p className="text-[11px] text-zinc-400">
+                    {savedProfile?.email || "Save your details for 1-click checkout"}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setProfileOpen(false)}
+                className="p-1.5 rounded-lg bg-zinc-800 text-zinc-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Editable Profile Form Stored in Profile Icon */}
+            <form onSubmit={handleSaveProfile} className="space-y-3 bg-zinc-950 p-4 rounded-2xl border border-zinc-800">
+              <p className="text-xs font-bold text-zinc-200 flex items-center gap-1.5">
+                <User className="w-3.5 h-3.5 text-rose-500" /> Personal Details (Auto-Stored)
+              </p>
+              <div>
+                <label className="text-[11px] text-zinc-400">Full Name</label>
+                <input
+                  value={userName}
+                  onChange={(e) => setUserName(e.target.value)}
+                  placeholder="Enter your name"
+                  className="w-full mt-1 px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs"
+                  required
+                />
+              </div>
+              <div>
+                <label className="text-[11px] text-zinc-400">Email Address</label>
+                <input
+                  type="email"
+                  value={userEmail}
+                  onChange={(e) => setUserEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  className="w-full mt-1 px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] text-zinc-400">Mobile Number</label>
+                <input
+                  value={userPhone}
+                  onChange={(e) => setUserPhone(e.target.value)}
+                  placeholder="+91 98765 43210"
+                  className="w-full mt-1 px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs"
+                />
+              </div>
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="submit"
+                  className="flex-1 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition"
+                >
+                  Save Profile
+                </button>
+                {savedProfile && (
+                  <button
+                    type="button"
+                    onClick={handleClearProfile}
+                    className="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-semibold flex items-center gap-1"
+                    title="Clear Saved Profile"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </form>
+
+            {/* Stored Ticket Wallet Inside Profile Drawer */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
+                  <Ticket className="w-3.5 h-3.5 text-emerald-400" /> My Stored Tickets ({myBookings.length})
+                </h4>
+              </div>
+
+              {myBookings.length === 0 ? (
+                <div className="p-5 rounded-2xl bg-zinc-950 border border-zinc-800 text-center text-xs text-zinc-500">
+                  No tickets booked yet. Your confirmed e-tickets will automatically appear here!
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {myBookings.map((b) => (
+                    <div
+                      key={b._id}
+                      className="p-3.5 rounded-2xl bg-zinc-950 border border-emerald-500/30 space-y-1.5 text-xs"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono text-[10px] font-bold text-emerald-400">
+                          {b.bookingCode || "CONFIRMED"}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 font-bold text-[11px]">
+                          ₹{b.amount}
+                        </span>
+                      </div>
+                      <p className="font-extrabold text-white text-sm">{b.movieTitle}</p>
+                      <p className="text-zinc-400 text-[11px]">{b.theater}</p>
+                      <div className="flex items-center justify-between pt-1 border-t border-zinc-800/80 text-[11px]">
+                        <span className="text-rose-400 font-bold">Seats: {b.seats.join(", ")}</span>
+                        <span className="text-zinc-500">{b.paymentMethod}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Pre-Payment Conflict Modal Dialog */}
       {conflictModal && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-zinc-900 border border-rose-500/50 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
@@ -289,20 +807,24 @@ export default function App() {
               <h3 className="text-lg font-extrabold text-white">{conflictModal.title}</h3>
             </div>
             <p className="text-sm text-zinc-300 leading-relaxed">{conflictModal.msg}</p>
-            <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-xs space-y-1">
+            <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-xs space-y-1.5">
               <div className="flex justify-between">
                 <span className="text-zinc-400">Blocked Seat(s):</span>
                 <span className="text-rose-400 font-bold">{conflictModal.seats.join(", ")}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-zinc-400">Checkout Amount Pending:</span>
-                <span className="text-amber-400 font-bold">₹{conflictModal.amount} (Not Deducted)</span>
+                <span className="text-amber-400 font-bold">
+                  ₹{conflictModal.amount} (Not Deducted)
+                </span>
               </div>
             </div>
             <button
               type="button"
               onClick={() => {
-                setSelectedSeats((prev) => prev.filter((s) => !conflictModal.seats.includes(s)));
+                setSelectedSeats((prev) =>
+                  prev.filter((s) => !conflictModal.seats.includes(s))
+                );
                 setConflictModal(null);
               }}
               className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm transition"
@@ -313,7 +835,75 @@ export default function App() {
         </div>
       )}
 
-      <main className="max-w-6xl mx-auto px-6 py-8 space-y-8">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-7 flex-1 w-full">
+        {/* Hero Spotlight Banner */}
+        <div className="relative rounded-3xl overflow-hidden border border-zinc-800 bg-gradient-to-r from-rose-950/70 via-zinc-900 to-indigo-950/70 p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+          <div className="space-y-2 max-w-2xl">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/20 border border-rose-500/30 text-rose-300 text-[11px] font-bold uppercase tracking-wider">
+              <Sparkles className="w-3.5 h-3.5" /> {activeCategory} • Real-Time Seat Locking
+            </span>
+            <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+              Book Blockbusters Instantly on <span className="text-rose-500">instantbook-show</span>
+            </h2>
+            <p className="text-xs sm:text-sm text-zinc-300">
+              Explore {movies.length} live shows across Chennai, Coimbatore, Bengaluru & Madurai with atomic pre-payment seat locks.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3 text-xs bg-zinc-950/85 border border-zinc-800 px-4 py-3 rounded-2xl shrink-0">
+            <div className="text-center pr-3 border-r border-zinc-800">
+              <p className="text-lg font-black text-emerald-400">
+                {movies.reduce((acc, m) => acc + Math.max(0, TOTAL_SEATS - m.bookedSeats.length), 0)}
+              </p>
+              <p className="text-[11px] text-zinc-400">Open Seats</p>
+            </div>
+            <div className="text-center pr-3 border-r border-zinc-800">
+              <p className="text-lg font-black text-rose-400">{movies.length}</p>
+              <p className="text-[11px] text-zinc-400">Live Shows</p>
+            </div>
+            <button
+              onClick={() => {
+                fetchMovies();
+                fetchBookings();
+                syncGatewayHealth();
+              }}
+              className="p-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-300"
+              title="Refresh Live Seats"
+            >
+              <RefreshCw className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Admin Quick Action Bar (Only visible when ?admin=true) */}
+        {isAdmin && (
+          <div className="p-3.5 rounded-2xl bg-zinc-900 border border-amber-500/30 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <span className="font-bold text-amber-400">Admin SRE Control Panel Active</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={handleResetAllSeats}
+                className="px-3 py-1.5 rounded-xl bg-sky-500/20 text-sky-300 border border-sky-500/40 font-semibold flex items-center gap-1.5"
+              >
+                <RotateCcw className="w-3.5 h-3.5" /> Open All Seats
+              </button>
+              <button
+                onClick={handleLoad30Movies}
+                className="px-3 py-1.5 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold flex items-center gap-1.5"
+              >
+                <Database className="w-3.5 h-3.5" /> Load 30 Movies
+              </button>
+              <button
+                onClick={togglePaymentChaos}
+                className="px-3 py-1.5 rounded-xl bg-rose-500/20 text-rose-300 border border-rose-500/40 font-semibold flex items-center gap-1.5"
+              >
+                <Flame className="w-3.5 h-3.5" />
+                {paymentChaos || circuitState === "OPEN" ? "Heal Payment (:5002)" : "Crash Payment (:5002)"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Gateway / System Alerts */}
         {gatewayAlert && (
           <div
             className={`p-4 rounded-2xl border flex items-start gap-3 ${
@@ -332,79 +922,169 @@ export default function App() {
           </div>
         )}
 
+        {/* Confirmed Ticket Pass */}
         {latestTicket && (
-          <div className="bg-gradient-to-r from-emerald-950/70 to-zinc-900 border border-emerald-500/40 rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4">
+          <div className="bg-gradient-to-r from-emerald-950/80 to-zinc-900 border border-emerald-500/40 rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4 shadow-xl">
             <div className="flex items-start gap-4">
-              <CheckCircle2 className="w-8 h-8 text-emerald-400 shrink-0" />
+              <CheckCircle2 className="w-8 h-8 text-emerald-400 shrink-0 mt-0.5" />
               <div>
-                <span className="text-xs font-mono text-emerald-400">BOOKING CONFIRMED • {latestTicket.bookingCode}</span>
-                <h3 className="text-lg font-bold text-white">{latestTicket.movieTitle}</h3>
+                <span className="text-xs font-mono text-emerald-400 font-bold">
+                  INSTANTBOOK-SHOW E-TICKET • {latestTicket.bookingCode}
+                </span>
+                <h3 className="text-lg font-extrabold text-white">{latestTicket.movieTitle}</h3>
                 <p className="text-xs text-zinc-300">
                   {latestTicket.theater} • {latestTicket.showtime}
                 </p>
                 <p className="text-xs text-zinc-400 mt-1">
-                  Seats: <strong className="text-white">{latestTicket.seats.join(", ")}</strong> • Paid ₹{latestTicket.amount} via {latestTicket.paymentMethod} (Txn: {latestTicket.paymentId})
+                  Seats: <strong className="text-white">{latestTicket.seats.join(", ")}</strong> • Paid ₹
+                  {latestTicket.amount} via {latestTicket.paymentMethod} (Txn: {latestTicket.paymentId})
                 </p>
               </div>
             </div>
-            <button
-              onClick={() => setLatestTicket(null)}
-              className="px-4 py-2 rounded-xl bg-zinc-800 text-xs font-medium hover:bg-zinc-700"
-            >
-              Close Pass
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setProfileOpen(true)}
+                className="px-4 py-2 rounded-xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-xs font-semibold hover:bg-emerald-600/30"
+              >
+                View in Profile
+              </button>
+              <button
+                onClick={() => setLatestTicket(null)}
+                className="px-4 py-2 rounded-xl bg-zinc-800 text-xs font-semibold hover:bg-zinc-700"
+              >
+                Close
+              </button>
+            </div>
           </div>
         )}
 
+        {/* Recommended Movies Grid (30 Movies with Search, City & Language Filters) */}
         <section>
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-bold flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-rose-500" /> Now Showing (Live from Booking Service :5001)
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <h2 className="text-lg font-extrabold flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-rose-500" /> Recommended {activeCategory} ({filteredMovies.length})
             </h2>
-            <span className="text-xs text-zinc-400">Auto-syncing seats every 3s across all users</span>
+            <span className="text-xs text-zinc-400">
+              {selectedCity} • {selectedLang} Language • Live Seat Sync
+            </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {movies.map((movie) => {
-              const active = selectedMovie?._id === movie._id;
-              return (
-                <div
-                  key={movie._id}
-                  onClick={() => {
-                    setSelectedMovieId(movie._id);
-                    setSelectedSeats([]);
-                  }}
-                  className={`cursor-pointer rounded-2xl overflow-hidden border transition bg-zinc-900 ${
-                    active ? "border-rose-500 ring-2 ring-rose-500/30" : "border-zinc-800 hover:border-zinc-700"
-                  }`}
-                >
-                  <img src={movie.poster} alt={movie.title} className="h-44 w-full object-cover" />
-                  <div className="p-4">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs text-rose-400 font-semibold">{movie.genre}</span>
-                      <span className="text-xs bg-zinc-800 px-2 py-0.5 rounded text-amber-400">★ {movie.rating}</span>
+          {filteredMovies.length === 0 ? (
+            <div className="p-10 rounded-2xl bg-zinc-900/60 border border-zinc-800 text-center space-y-3">
+              <p className="text-sm font-semibold text-zinc-300">
+                No shows found for your current filter!
+              </p>
+              <button
+                onClick={() => {
+                  setSearchQuery("");
+                  setSelectedCity("All Cities");
+                  setSelectedLang("All");
+                }}
+                className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold"
+              >
+                Reset Search & Filters
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+              {filteredMovies.map((movie) => {
+                const active = selectedMovie?._id === movie._id;
+                const availableCount = Math.max(0, TOTAL_SEATS - movie.bookedSeats.length);
+                return (
+                  <div
+                    key={movie._id}
+                    onClick={() => {
+                      setSelectedMovieId(movie._id);
+                      setSelectedSeats([]);
+                      setTimeout(() => {
+                        seatSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                      }, 100);
+                    }}
+                    className={`group cursor-pointer rounded-2xl overflow-hidden border transition bg-zinc-900 flex flex-col ${
+                      active
+                        ? "border-rose-500 ring-2 ring-rose-500/30"
+                        : "border-zinc-800 hover:border-zinc-700"
+                    }`}
+                  >
+                    <div className="relative h-48 overflow-hidden">
+                      <img
+                        src={movie.poster}
+                        alt={movie.title}
+                        className="h-full w-full object-cover group-hover:scale-105 transition duration-300"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-transparent to-transparent" />
+                      <span className="absolute top-3 left-3 text-[10px] font-bold bg-zinc-950/85 backdrop-blur px-2.5 py-1 rounded-lg text-zinc-200 border border-zinc-800">
+                        {movie.language}
+                      </span>
+                      <span className="absolute top-3 right-3 text-[11px] font-bold bg-zinc-950/85 backdrop-blur px-2 py-1 rounded-lg text-amber-400 border border-zinc-800">
+                        ★ {movie.rating}
+                      </span>
+                      <span
+                        className={`absolute bottom-3 right-3 text-[10px] font-bold px-2.5 py-1 rounded-full ${
+                          availableCount > 0
+                            ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                            : "bg-rose-500/20 text-rose-300 border border-rose-500/40"
+                        }`}
+                      >
+                        {availableCount}/{TOTAL_SEATS} Open
+                      </span>
                     </div>
-                    <h3 className="font-bold text-base mt-1">{movie.title}</h3>
-                    <p className="text-xs text-zinc-400 mt-1">{movie.theater}</p>
-                    <div className="mt-3 pt-3 border-t border-zinc-800 flex items-center justify-between text-xs">
-                      <span className="text-zinc-300">{movie.showtime}</span>
-                      <span className="font-bold text-emerald-400">₹{movie.price}/seat</span>
+
+                    <div className="p-4 flex-1 flex flex-col justify-between">
+                      <div>
+                        <div className="flex items-center justify-between text-[11px] text-rose-400 font-semibold">
+                          <span className="truncate">{movie.genre}</span>
+                          <span className="text-zinc-400 flex items-center gap-1 shrink-0">
+                            <Clock className="w-3 h-3" /> {movie.duration}
+                          </span>
+                        </div>
+                        <h3 className="font-extrabold text-sm mt-1 text-white line-clamp-1">
+                          {movie.title}
+                        </h3>
+                        <p className="text-[11px] text-zinc-400 mt-1 flex items-center gap-1 line-clamp-1">
+                          <MapPin className="w-3 h-3 text-zinc-500 shrink-0" /> {movie.theater}
+                        </p>
+                      </div>
+
+                      <div className="mt-3 pt-2.5 border-t border-zinc-800 flex items-center justify-between text-xs">
+                        <span className="px-2 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-300 text-[11px]">
+                          {movie.showtime}
+                        </span>
+                        <span className="font-extrabold text-emerald-400 text-sm">
+                          ₹{movie.price}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </section>
 
+        {/* Interactive Seat Selection + Clean Checkout */}
         {selectedMovie && (
-          <section className="grid grid-cols-1 lg:grid-cols-3 gap-6 bg-zinc-900/70 border border-zinc-800 rounded-2xl p-6">
+          <section
+            ref={seatSectionRef}
+            className="grid grid-cols-1 lg:grid-cols-3 gap-6 bg-zinc-900/90 border border-zinc-800 rounded-2xl p-6"
+          >
             <div className="lg:col-span-2">
-              <h3 className="font-bold text-base mb-1">Select Seats — {selectedMovie.title}</h3>
-              <p className="text-xs text-zinc-400 mb-6">{selectedMovie.theater} • {selectedMovie.showtime}</p>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                <h3 className="font-extrabold text-base text-white">
+                  Select Seats — {selectedMovie.title}
+                </h3>
+                <span className="text-xs text-emerald-400 font-semibold">
+                  {TOTAL_SEATS - selectedMovie.bookedSeats.length} Available
+                </span>
+              </div>
+              <p className="text-xs text-zinc-400 mb-6">
+                {selectedMovie.theater} • {selectedMovie.showtime}
+              </p>
 
               <div className="w-3/4 mx-auto h-2 rounded-full bg-gradient-to-r from-transparent via-sky-400 to-transparent mb-2" />
-              <p className="text-center text-[10px] uppercase tracking-widest text-zinc-500 mb-6">All Eyes This Way (IMAX Screen)</p>
+              <p className="text-center text-[10px] uppercase tracking-widest text-zinc-500 mb-6">
+                All Eyes This Way (Cinema Screen)
+              </p>
 
               <div className="space-y-2.5 max-w-md mx-auto">
                 {ROWS.map((row) => (
@@ -425,7 +1105,7 @@ export default function App() {
                               ? "bg-zinc-800 text-zinc-600 cursor-not-allowed"
                               : isSelected
                               ? "bg-rose-600 text-white shadow-lg shadow-rose-600/30"
-                              : "bg-zinc-950 border border-zinc-700 hover:border-rose-400 text-zinc-300"
+                              : "bg-zinc-950 border border-emerald-500/40 hover:border-rose-400 text-zinc-200"
                           }`}
                         >
                           {col}
@@ -437,13 +1117,22 @@ export default function App() {
               </div>
 
               <div className="flex justify-center gap-6 mt-6 text-xs text-zinc-400">
-                <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-zinc-950 border border-zinc-700" /> Available</span>
-                <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-rose-600" /> Selected</span>
-                <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-zinc-800" /> Sold</span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-3 h-3 rounded bg-zinc-950 border border-emerald-500/40" /> Available
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-3 h-3 rounded bg-rose-600" /> Selected
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-3 h-3 rounded bg-zinc-800" /> Sold
+                </span>
               </div>
             </div>
 
-            <form onSubmit={handleCheckout} className="bg-zinc-950 border border-zinc-800 rounded-2xl p-5 flex flex-col justify-between space-y-4">
+            <form
+              onSubmit={handleCheckout}
+              className="bg-zinc-950 border border-zinc-800 rounded-2xl p-5 flex flex-col justify-between space-y-4"
+            >
               <div className="space-y-3">
                 <h4 className="font-bold text-sm flex items-center gap-2">
                   <CreditCard className="w-4 h-4 text-rose-500" /> Instant Payment Checkout
@@ -454,6 +1143,7 @@ export default function App() {
                   <input
                     value={userName}
                     onChange={(e) => setUserName(e.target.value)}
+                    placeholder="Enter your full name"
                     className="w-full mt-1 px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-sm"
                     required
                   />
@@ -485,7 +1175,7 @@ export default function App() {
                     <input
                       value={upiId}
                       onChange={(e) => setUpiId(e.target.value)}
-                      placeholder="yourname@okaxis (e.g. rahul@okicici)"
+                      placeholder="yourname@okaxis"
                       className="w-full mt-1 px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-sm"
                       required
                     />
@@ -496,6 +1186,7 @@ export default function App() {
                     <input
                       value={cardNumber}
                       onChange={(e) => setCardNumber(e.target.value)}
+                      placeholder="4532 XXXX XXXX 9981"
                       className="w-full mt-1 px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-sm"
                       required
                     />
@@ -505,11 +1196,15 @@ export default function App() {
                 <div className="p-3 rounded-xl bg-zinc-900/80 border border-zinc-800 text-xs space-y-1">
                   <div className="flex justify-between text-zinc-400">
                     <span>Selected Seats ({selectedSeats.length})</span>
-                    <span className="text-white font-semibold">{selectedSeats.join(", ") || "None"}</span>
+                    <span className="text-white font-semibold">
+                      {selectedSeats.join(", ") || "None"}
+                    </span>
                   </div>
                   <div className="flex justify-between text-sm font-bold pt-1 border-t border-zinc-800">
                     <span>Total Payable</span>
-                    <span className="text-emerald-400">₹{selectedSeats.length * selectedMovie.price}</span>
+                    <span className="text-emerald-400">
+                      ₹{selectedSeats.length * selectedMovie.price}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -529,32 +1224,56 @@ export default function App() {
           </section>
         )}
 
+        {/* My Tickets / Admin Live Bookings */}
         <section className="bg-zinc-900/50 border border-zinc-800 rounded-2xl p-6">
-          <h3 className="font-bold text-sm uppercase tracking-wider text-zinc-300 mb-4">
-            {isAdmin ? `Admin Live Feed: All Bookings (${bookings.length})` : `My Confirmed Tickets (${bookings.filter(b => myTicketIds.includes(b._id)).length})`}
-          </h3>
-          {(() => {
-            const visible = isAdmin ? bookings : bookings.filter((b) => myTicketIds.includes(b._id));
-            return visible.length === 0 ? (
-              <p className="text-xs text-zinc-500">
-                {isAdmin ? "No tickets booked across network yet." : "You have not booked any tickets on this device yet."}
-              </p>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {visible.map((b) => (
-                  <div key={b._id} className="p-4 rounded-xl bg-zinc-950 border border-zinc-800 flex justify-between items-center text-xs">
-                    <div>
-                      <p className="font-bold text-white">{b.movieTitle} <span className="text-rose-400">({b.seats.join(", ")})</span></p>
-                      <p className="text-zinc-400 mt-0.5">{b.userName} • {b.paymentMethod} ({b.paymentId})</p>
-                    </div>
-                    <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 font-semibold">₹{b.amount}</span>
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="font-bold text-sm uppercase tracking-wider text-zinc-300">
+              {isAdmin
+                ? `Admin Live Feed: All Bookings (${bookings.length})`
+                : `My Confirmed Tickets (${visibleBookings.length})`}
+            </h3>
+            <button
+              onClick={() => setProfileOpen(true)}
+              className="text-xs text-rose-400 hover:underline font-semibold"
+            >
+              Open Profile Wallet →
+            </button>
+          </div>
+          {visibleBookings.length === 0 ? (
+            <p className="text-xs text-zinc-500">
+              {isAdmin
+                ? "No tickets booked across network yet."
+                : "You have not booked any tickets on this device yet."}
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {visibleBookings.map((b) => (
+                <div
+                  key={b._id}
+                  className="p-4 rounded-xl bg-zinc-950 border border-zinc-800 flex justify-between items-center text-xs"
+                >
+                  <div>
+                    <p className="font-bold text-white">
+                      {b.movieTitle}{" "}
+                      <span className="text-rose-400">({b.seats.join(", ")})</span>
+                    </p>
+                    <p className="text-zinc-400 mt-0.5">
+                      {b.userName} • {b.paymentMethod} ({b.paymentId})
+                    </p>
                   </div>
-                ))}
-              </div>
-            );
-          })()}
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 font-semibold">
+                    ₹{b.amount}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       </main>
+
+      <footer className="border-t border-zinc-900 bg-zinc-950 py-5 text-center text-xs text-zinc-500">
+        instantbook-show • Protected by Autonomous Self-Healing API Gateway & Atomic Seat Engine
+      </footer>
     </div>
   );
 }
