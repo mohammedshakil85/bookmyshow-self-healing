@@ -2,5 +2,6 @@
 cd /app/backend
 node booking_service.js &
 node payment_service.js &
+sleep 2
 cd /app
-uvicorn gateway.main:app --host 0.0.0.0 --port $PORT
+exec uvicorn gateway.main:app --host 0.0.0.0 --port $PORT
