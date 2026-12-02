@@ -185,7 +185,7 @@ export default function App() {
         return;
       }
 
-      setLatestTicket(bookData);
+      setLatestTicket(bookData); selectedSeatsRef.current = [];
       const updatedIds = [bookData._id, ...myTicketIds];
       setMyTicketIds(updatedIds);
       localStorage.setItem("bms_my_tickets", JSON.stringify(updatedIds));
