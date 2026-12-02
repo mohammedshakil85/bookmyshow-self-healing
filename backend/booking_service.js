@@ -34,6 +34,7 @@ const movieSchema = new mongoose.Schema({
   showtime: String,
   poster: String,
   bookedSeats: { type: [String], default: [] },
+  lockedSeatIds: { type: [String], default: [] },
   lockedSeats: { type: [{ seat: String, lockedBy: String, expiresAt: Date }], default: [] },
 });
 
@@ -122,19 +123,33 @@ app.post("/api/seats/hold", async (req, res) => {
     const { movieId, seats, userName } = req.body;
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 60000);
-    await Movie.updateOne({ _id: movieId }, { $pull: { lockedSeats: { expiresAt: { $lte: now } } } });
+    const expiredDocs = await Movie.findOne({ _id: movieId, "lockedSeats.expiresAt": { $lte: now } });
+    if (expiredDocs) {
+      const expiredNames = expiredDocs.lockedSeats.filter((l) => l.expiresAt <= now).map((l) => l.seat);
+      if (expiredNames.length) {
+        await Movie.updateOne(
+          { _id: movieId },
+          { $pull: { lockedSeats: { expiresAt: { $lte: now } }, lockedSeatIds: { $in: expiredNames } } }
+        );
+      }
+    }
     const lockEntries = seats.map((s) => ({ seat: s, lockedBy: userName || "Guest", expiresAt }));
     const movie = await Movie.findOneAndUpdate(
       {
         _id: movieId,
         bookedSeats: { $nin: seats },
-        "lockedSeats.seat": { $nin: seats },
+        lockedSeatIds: { $nin: seats },
       },
-      { $push: { lockedSeats: { $each: lockEntries } } },
+      {
+        $addToSet: { lockedSeatIds: { $each: seats } },
+        $push: { lockedSeats: { $each: lockEntries } },
+      },
       { new: true }
     );
     if (!movie) {
-      return res.status(409).json({ message: "Seat is currently locked by another user completing payment!" });
+      return res.status(409).json({
+        message: `Seat ${seats.join(", ")} is already locked or booked by another user! Payment was NOT initiated.`,
+      });
     }
     res.json({ held: true, expiresAt });
   } catch {
@@ -145,7 +160,10 @@ app.post("/api/seats/hold", async (req, res) => {
 app.post("/api/seats/release", async (req, res) => {
   try {
     const { movieId, seats } = req.body;
-    await Movie.updateOne({ _id: movieId }, { $pull: { lockedSeats: { seat: { $in: seats } } } });
+    await Movie.updateOne(
+      { _id: movieId },
+      { $pull: { lockedSeatIds: { $in: seats }, lockedSeats: { seat: { $in: seats } } } }
+    );
     res.json({ released: true });
   } catch {
     res.status(500).json({ message: "Failed to release lock" });
@@ -162,7 +180,7 @@ app.post("/api/bookings/confirm", async (req, res) => {
 
     const movie = await Movie.findOneAndUpdate(
       { _id: movieId, bookedSeats: { $nin: seats } },
-      { $addToSet: { bookedSeats: { $each: seats } }, $pull: { lockedSeats: { seat: { $in: seats } } } },
+      { $addToSet: { bookedSeats: { $each: seats } }, $pull: { lockedSeatIds: { $in: seats }, lockedSeats: { seat: { $in: seats } } } },
       { new: true }
     );
     if (!movie) {

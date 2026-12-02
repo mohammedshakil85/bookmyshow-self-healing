@@ -17,6 +17,7 @@ export default function App() {
   const [cardNumber, setCardNumber] = useState("4532 8910 2234 9981");
   const [loading, setLoading] = useState(false);
   const [gatewayAlert, setGatewayAlert] = useState(null);
+  const [conflictModal, setConflictModal] = useState(null);
   const [latestTicket, setLatestTicket] = useState(null);
   const [paymentChaos, setPaymentChaos] = useState(false);
   const [circuitState, setCircuitState] = useState("CLOSED");
@@ -81,6 +82,7 @@ export default function App() {
 
   useEffect(() => {
     if (!selectedMovie) return;
+    if (conflictModal) return;
     const conflict = selectedSeatsRef.current.filter((s) => selectedMovie.bookedSeats.includes(s));
     if (conflict.length > 0) {
       setSelectedSeats((prev) => prev.filter((s) => !selectedMovie.bookedSeats.includes(s)));
@@ -135,10 +137,11 @@ export default function App() {
       });
       const holdData = await holdRes.json();
       if (!holdRes.ok) {
-        setGatewayAlert({
-          type: "warn",
-          title: "Seat Locked Before Payment (Zero Deduction)",
-          msg: holdData.message || "Another user grabbed this seat a microsecond earlier. No money was deducted!",
+        setConflictModal({
+          title: "Seat Unavailable — Payment Blocked",
+          seats: [...selectedSeats],
+          amount: totalAmount,
+          msg: holdData.message || "Another user locked or booked this seat a microsecond earlier. Your payment was NOT processed!",
         });
         await fetchMovies();
         setLoading(false);
@@ -276,6 +279,39 @@ export default function App() {
           </div>
         </div>
       </header>
+
+      
+      {conflictModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-zinc-900 border border-rose-500/50 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center gap-3 text-rose-400">
+              <ShieldAlert className="w-7 h-7 shrink-0" />
+              <h3 className="text-lg font-extrabold text-white">{conflictModal.title}</h3>
+            </div>
+            <p className="text-sm text-zinc-300 leading-relaxed">{conflictModal.msg}</p>
+            <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-xs space-y-1">
+              <div className="flex justify-between">
+                <span className="text-zinc-400">Blocked Seat(s):</span>
+                <span className="text-rose-400 font-bold">{conflictModal.seats.join(", ")}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-zinc-400">Checkout Amount Pending:</span>
+                <span className="text-amber-400 font-bold">₹{conflictModal.amount} (Not Deducted)</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedSeats((prev) => prev.filter((s) => !conflictModal.seats.includes(s)));
+                setConflictModal(null);
+              }}
+              className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm transition"
+            >
+              Choose Another Seat
+            </button>
+          </div>
+        </div>
+      )}
 
       <main className="max-w-6xl mx-auto px-6 py-8 space-y-8">
         {gatewayAlert && (
