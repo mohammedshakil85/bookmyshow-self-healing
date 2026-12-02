@@ -1,9 +1,10 @@
-﻿import express from "express";
+import express from "express";
 import cors from "cors";
 
 const app = express();
 app.use(cors());
 app.use(express.json());
+let reqTimes=[]; let overloadUntil=0; app.use((req,res,next)=>{if(req.path.includes('health')||req.path.includes('heal'))return next();const now=Date.now();if(now<overloadUntil)return res.status(503).json({error:'CPU Overload: Payment Service Crashed under Heavy Traffic'});reqTimes=reqTimes.filter(t=>now-t<3000);reqTimes.push(now);if(reqTimes.length>=4){overloadUntil=now+15000;reqTimes=[];return res.status(503).json({error:'Traffic Spike Overload: Server Crashed!'});}next();});
 
 const PORT = 5002;
 let simulateOutage = false;
