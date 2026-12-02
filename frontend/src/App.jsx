@@ -10,11 +10,11 @@ export default function App() {
   const [selectedMovieId, setSelectedMovieId] = useState(null);
   const [selectedSeats, setSelectedSeats] = useState([]);
   const [bookings, setBookings] = useState([]);
-  const [userName, setUserName] = useState("Mohammed Shakil");
+  const [userName, setUserName] = useState("");
   const [userEmail, setUserEmail] = useState("shakil@bookmyshow.in");
   const [paymentMethod, setPaymentMethod] = useState("UPI");
-  const [upiId, setUpiId] = useState("shakil@okaxis");
-  const [cardNumber, setCardNumber] = useState("4532 8910 2234 9981");
+  const [upiId, setUpiId] = useState("");
+  const [cardNumber, setCardNumber] = useState("");
   const [loading, setLoading] = useState(false);
   const [gatewayAlert, setGatewayAlert] = useState(null);
   const [conflictModal, setConflictModal] = useState(null);
@@ -485,7 +485,7 @@ export default function App() {
                     <input
                       value={upiId}
                       onChange={(e) => setUpiId(e.target.value)}
-                      placeholder="name@okaxis"
+                      placeholder="yourname@okaxis (e.g. rahul@okicici)"
                       className="w-full mt-1 px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-sm"
                       required
                     />
