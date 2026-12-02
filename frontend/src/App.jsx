@@ -155,7 +155,7 @@ export default function App() {
         setGatewayAlert({
           type: "error",
           title: `Payment Failed (HTTP ${payRes.status})`,
-          msg: payData.error || "Upstream bank timeout â€” Gateway logged failure for AI RCA.",
+          msg: payData.error || "Upstream bank timeout — Gateway logged failure for AI RCA.",
         });
         setLoading(false);
         return;
@@ -224,7 +224,7 @@ export default function App() {
                 </span>
               </h1>
               <p className="text-xs text-zinc-400 flex items-center gap-1.5 mt-0.5">
-                <Users className="w-3.5 h-3.5 text-sky-400" /> Multi-User Real-Time Sync â€¢ Self-Healing Protected
+                <Users className="w-3.5 h-3.5 text-sky-400" /> Multi-User Real-Time Sync • Self-Healing Protected
               </p>
             </div>
           </div>
@@ -280,13 +280,13 @@ export default function App() {
             <div className="flex items-start gap-4">
               <CheckCircle2 className="w-8 h-8 text-emerald-400 shrink-0" />
               <div>
-                <span className="text-xs font-mono text-emerald-400">BOOKING CONFIRMED â€¢ {latestTicket.bookingCode}</span>
+                <span className="text-xs font-mono text-emerald-400">BOOKING CONFIRMED • {latestTicket.bookingCode}</span>
                 <h3 className="text-lg font-bold text-white">{latestTicket.movieTitle}</h3>
                 <p className="text-xs text-zinc-300">
-                  {latestTicket.theater} â€¢ {latestTicket.showtime}
+                  {latestTicket.theater} • {latestTicket.showtime}
                 </p>
                 <p className="text-xs text-zinc-400 mt-1">
-                  Seats: <strong className="text-white">{latestTicket.seats.join(", ")}</strong> â€¢ Paid â‚¹{latestTicket.amount} via {latestTicket.paymentMethod} (Txn: {latestTicket.paymentId})
+                  Seats: <strong className="text-white">{latestTicket.seats.join(", ")}</strong> • Paid ₹{latestTicket.amount} via {latestTicket.paymentMethod} (Txn: {latestTicket.paymentId})
                 </p>
               </div>
             </div>
@@ -325,13 +325,13 @@ export default function App() {
                   <div className="p-4">
                     <div className="flex items-center justify-between">
                       <span className="text-xs text-rose-400 font-semibold">{movie.genre}</span>
-                      <span className="text-xs bg-zinc-800 px-2 py-0.5 rounded text-amber-400">â˜… {movie.rating}</span>
+                      <span className="text-xs bg-zinc-800 px-2 py-0.5 rounded text-amber-400">★ {movie.rating}</span>
                     </div>
                     <h3 className="font-bold text-base mt-1">{movie.title}</h3>
                     <p className="text-xs text-zinc-400 mt-1">{movie.theater}</p>
                     <div className="mt-3 pt-3 border-t border-zinc-800 flex items-center justify-between text-xs">
                       <span className="text-zinc-300">{movie.showtime}</span>
-                      <span className="font-bold text-emerald-400">â‚¹{movie.price}/seat</span>
+                      <span className="font-bold text-emerald-400">₹{movie.price}/seat</span>
                     </div>
                   </div>
                 </div>
@@ -343,8 +343,8 @@ export default function App() {
         {selectedMovie && (
           <section className="grid grid-cols-1 lg:grid-cols-3 gap-6 bg-zinc-900/70 border border-zinc-800 rounded-2xl p-6">
             <div className="lg:col-span-2">
-              <h3 className="font-bold text-base mb-1">Select Seats â€” {selectedMovie.title}</h3>
-              <p className="text-xs text-zinc-400 mb-6">{selectedMovie.theater} â€¢ {selectedMovie.showtime}</p>
+              <h3 className="font-bold text-base mb-1">Select Seats — {selectedMovie.title}</h3>
+              <p className="text-xs text-zinc-400 mb-6">{selectedMovie.theater} • {selectedMovie.showtime}</p>
 
               <div className="w-3/4 mx-auto h-2 rounded-full bg-gradient-to-r from-transparent via-sky-400 to-transparent mb-2" />
               <p className="text-center text-[10px] uppercase tracking-widest text-zinc-500 mb-6">All Eyes This Way (IMAX Screen)</p>
@@ -452,7 +452,7 @@ export default function App() {
                   </div>
                   <div className="flex justify-between text-sm font-bold pt-1 border-t border-zinc-800">
                     <span>Total Payable</span>
-                    <span className="text-emerald-400">â‚¹{selectedSeats.length * selectedMovie.price}</span>
+                    <span className="text-emerald-400">₹{selectedSeats.length * selectedMovie.price}</span>
                   </div>
                 </div>
               </div>
@@ -466,7 +466,7 @@ export default function App() {
                   ? "Processing via Gateway..."
                   : selectedSeats.length === 0
                   ? "Select Seats to Pay"
-                  : `Pay â‚¹${selectedSeats.length * selectedMovie.price} & Book`}
+                  : `Pay ₹${selectedSeats.length * selectedMovie.price} & Book`}
               </button>
             </form>
           </section>
@@ -484,10 +484,10 @@ export default function App() {
                 <div key={b._id} className="p-4 rounded-xl bg-zinc-950 border border-zinc-800 flex justify-between items-center text-xs">
                   <div>
                     <p className="font-bold text-white">{b.movieTitle} <span className="text-rose-400">({b.seats.join(", ")})</span></p>
-                    <p className="text-zinc-400 mt-0.5">{b.userName} â€¢ {b.paymentMethod} ({b.paymentId})</p>
+                    <p className="text-zinc-400 mt-0.5">{b.userName} • {b.paymentMethod} ({b.paymentId})</p>
                   </div>
                   <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 font-semibold">
-                    â‚¹{b.amount}
+                    ₹{b.amount}
                   </span>
                 </div>
               ))}
