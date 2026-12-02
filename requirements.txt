@@ -1,0 +1,6 @@
+fastapi
+uvicorn
+httpx
+fakeredis
+google-genai
+python-dotenv
