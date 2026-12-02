@@ -1,4 +1,4 @@
-﻿import dns from "node:dns";
+import dns from "node:dns";
 dns.setServers(["8.8.8.8", "1.1.1.1"]);
 import express from "express";
 import mongoose from "mongoose";
@@ -123,18 +123,14 @@ app.post("/api/bookings/confirm", async (req, res) => {
       return res.status(400).json({ message: "Missing booking or payment details" });
     }
 
-    const movie = await Movie.findById(movieId);
+    const movie = await Movie.findOneAndUpdate(
+      { _id: movieId, bookedSeats: { $nin: seats } },
+      { $addToSet: { bookedSeats: { $each: seats } } },
+      { new: true }
+    );
     if (!movie) {
-      return res.status(404).json({ message: "Show not found" });
+      return res.status(409).json({ message: "Seat already booked by another user! Please choose another seat." });
     }
-
-    const conflict = seats.some((s) => movie.bookedSeats.includes(s));
-    if (conflict) {
-      return res.status(409).json({ message: "One or more selected seats were just booked by another user!" });
-    }
-
-    movie.bookedSeats.push(...seats);
-    await movie.save();
 
     const booking = await Booking.create({
       bookingCode: "BMS" + Date.now().toString().slice(-6),
