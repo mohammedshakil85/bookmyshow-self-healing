@@ -387,7 +387,9 @@ export default function App() {
     const matchesLang =
       selectedLang === "All" ||
       m.language.toLowerCase().includes(selectedLang.toLowerCase());
-    return matchesSearch && matchesCity && matchesLang;
+    const itemCat = m.category || "Movies";
+    const matchesCat = itemCat.toLowerCase() === activeCategory.toLowerCase();
+    return matchesSearch && matchesCity && matchesLang && matchesCat;
   });
 
   const myBookings = bookings.filter((b) => myTicketIds.includes(b._id));
@@ -505,6 +507,7 @@ export default function App() {
             <nav className="flex items-center gap-5 overflow-x-auto">
               {[
                 { label: "Movies", icon: Film },
+                { label: "Re-Releases", icon: RotateCcw },
                 { label: "Premieres", icon: Star },
                 { label: "Stream", icon: Tv },
                 { label: "Events", icon: Music },
@@ -573,7 +576,7 @@ export default function App() {
                 <p className="text-[10px] uppercase tracking-wider text-zinc-500 font-bold px-2">
                   Browse Categories
                 </p>
-                {["Movies", "Premieres", "Stream", "Events", "Sports"].map((cat) => (
+                {["Movies", "Re-Releases", "Sports", "Events", "Stream", "Premieres"].map((cat) => (
                   <button
                     key={cat}
                     onClick={() => {
@@ -638,7 +641,7 @@ export default function App() {
                     }}
                     className="w-full py-2 px-3 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold flex items-center gap-2"
                   >
-                    <Database className="w-3.5 h-3.5" /> Load 30 Movies Catalog
+                    <Database className="w-3.5 h-3.5" /> Load 2026 Real Catalog Catalog
                   </button>
                   <button
                     onClick={() => {
@@ -1083,7 +1086,7 @@ export default function App() {
 
               <div className="w-3/4 mx-auto h-2 rounded-full bg-gradient-to-r from-transparent via-sky-400 to-transparent mb-2" />
               <p className="text-center text-[10px] uppercase tracking-widest text-zinc-500 mb-6">
-                All Eyes This Way (Cinema Screen)
+                {activeCategory === "Sports" ? "Stadium Pitch / Arena View" : activeCategory === "Events" ? "Main Concert Stage" : "All Eyes This Way (Cinema Screen)"}
               </p>
 
               <div className="space-y-2.5 max-w-md mx-auto">
