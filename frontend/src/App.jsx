@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { Ticket, CreditCard, ShieldAlert, CheckCircle2, Sparkles, RefreshCw, Flame, Users } from "lucide-react";
 
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL || `http://${window.location.hostname}:8000`;
