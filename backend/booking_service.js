@@ -34,6 +34,7 @@ const movieSchema = new mongoose.Schema({
   showtime: String,
   poster: String,
   bookedSeats: { type: [String], default: [] },
+  lockedSeats: { type: [{ seat: String, lockedBy: String, expiresAt: Date }], default: [] },
 });
 
 const bookingSchema = new mongoose.Schema(
@@ -115,6 +116,42 @@ app.get("/api/movies", async (req, res) => {
   }
 });
 
+
+app.post("/api/seats/hold", async (req, res) => {
+  try {
+    const { movieId, seats, userName } = req.body;
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 60000);
+    await Movie.updateOne({ _id: movieId }, { $pull: { lockedSeats: { expiresAt: { $lte: now } } } });
+    const lockEntries = seats.map((s) => ({ seat: s, lockedBy: userName || "Guest", expiresAt }));
+    const movie = await Movie.findOneAndUpdate(
+      {
+        _id: movieId,
+        bookedSeats: { $nin: seats },
+        "lockedSeats.seat": { $nin: seats },
+      },
+      { $push: { lockedSeats: { $each: lockEntries } } },
+      { new: true }
+    );
+    if (!movie) {
+      return res.status(409).json({ message: "Seat is currently locked by another user completing payment!" });
+    }
+    res.json({ held: true, expiresAt });
+  } catch {
+    res.status(500).json({ message: "Seat lock check failed" });
+  }
+});
+
+app.post("/api/seats/release", async (req, res) => {
+  try {
+    const { movieId, seats } = req.body;
+    await Movie.updateOne({ _id: movieId }, { $pull: { lockedSeats: { seat: { $in: seats } } } });
+    res.json({ released: true });
+  } catch {
+    res.status(500).json({ message: "Failed to release lock" });
+  }
+});
+
 app.post("/api/bookings/confirm", async (req, res) => {
   try {
     const { movieId, userName, userEmail, seats, amount, paymentId, paymentMethod } = req.body;
@@ -125,7 +162,7 @@ app.post("/api/bookings/confirm", async (req, res) => {
 
     const movie = await Movie.findOneAndUpdate(
       { _id: movieId, bookedSeats: { $nin: seats } },
-      { $addToSet: { bookedSeats: { $each: seats } } },
+      { $addToSet: { bookedSeats: { $each: seats } }, $pull: { lockedSeats: { seat: { $in: seats } } } },
       { new: true }
     );
     if (!movie) {

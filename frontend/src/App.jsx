@@ -128,6 +128,23 @@ export default function App() {
     const totalAmount = selectedSeats.length * selectedMovie.price;
 
     try {
+      const holdRes = await fetch(`${GATEWAY_URL}/bms_booking/api/seats/hold`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ movieId: selectedMovie._id, seats: selectedSeats, userName }),
+      });
+      const holdData = await holdRes.json();
+      if (!holdRes.ok) {
+        setGatewayAlert({
+          type: "warn",
+          title: "Seat Locked Before Payment (Zero Deduction)",
+          msg: holdData.message || "Another user grabbed this seat a microsecond earlier. No money was deducted!",
+        });
+        await fetchMovies();
+        setLoading(false);
+        return;
+      }
+
       const payRes = await fetch(`${GATEWAY_URL}/bms_payment/api/pay`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -143,6 +160,7 @@ export default function App() {
       const payData = await payRes.json();
       await syncGatewayHealth();
 
+      if (!payRes.ok) { await fetch(`${GATEWAY_URL}/bms_booking/api/seats/release`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ movieId: selectedMovie._id, seats: selectedSeats }) }).catch(() => {}); }
       if (payRes.status === 503) {
         setGatewayAlert({
           type: "circuit",
