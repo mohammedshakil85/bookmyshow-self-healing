@@ -20,6 +20,8 @@ export default function App() {
   const [latestTicket, setLatestTicket] = useState(null);
   const [paymentChaos, setPaymentChaos] = useState(false);
   const [circuitState, setCircuitState] = useState("CLOSED");
+  const isAdmin = new URLSearchParams(window.location.search).get("admin") === "true";
+  const [myTicketIds, setMyTicketIds] = useState(() => JSON.parse(localStorage.getItem("bms_my_tickets") || "[]"));
   const selectedSeatsRef = useRef(selectedSeats);
 
   useEffect(() => {
@@ -184,6 +186,9 @@ export default function App() {
       }
 
       setLatestTicket(bookData);
+      const updatedIds = [bookData._id, ...myTicketIds];
+      setMyTicketIds(updatedIds);
+      localStorage.setItem("bms_my_tickets", JSON.stringify(updatedIds));
       setSelectedSeats([]);
       await fetchMovies();
       await fetchBookings();
@@ -230,8 +235,7 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-3">
-            <button
-              onClick={togglePaymentChaos}
+            {isAdmin && (<button onClick={togglePaymentChaos}
               className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition ${
                 paymentChaos || circuitState === "OPEN"
                   ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
@@ -239,8 +243,7 @@ export default function App() {
               }`}
             >
               <Flame className="w-4 h-4" />
-              {paymentChaos || circuitState === "OPEN" ? "Heal Payment Server (:5002)" : "Simulate Payment Crash (:5002)"}
-            </button>
+              {paymentChaos || circuitState === "OPEN" ? "Heal Payment Server (:5002)" : "Simulate Payment Crash (:5002)"}</button>)}
             <button
               onClick={() => {
                 fetchMovies();
@@ -474,25 +477,28 @@ export default function App() {
 
         <section className="bg-zinc-900/50 border border-zinc-800 rounded-2xl p-6">
           <h3 className="font-bold text-sm uppercase tracking-wider text-zinc-300 mb-4">
-            Recent Confirmed Bookings ({bookings.length})
+            {isAdmin ? `Admin Live Feed: All Bookings (${bookings.length})` : `My Confirmed Tickets (${bookings.filter(b => myTicketIds.includes(b._id)).length})`}
           </h3>
-          {bookings.length === 0 ? (
-            <p className="text-xs text-zinc-500">No tickets booked yet. Select a show above and complete payment!</p>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {bookings.map((b) => (
-                <div key={b._id} className="p-4 rounded-xl bg-zinc-950 border border-zinc-800 flex justify-between items-center text-xs">
-                  <div>
-                    <p className="font-bold text-white">{b.movieTitle} <span className="text-rose-400">({b.seats.join(", ")})</span></p>
-                    <p className="text-zinc-400 mt-0.5">{b.userName} • {b.paymentMethod} ({b.paymentId})</p>
+          {(() => {
+            const visible = isAdmin ? bookings : bookings.filter((b) => myTicketIds.includes(b._id));
+            return visible.length === 0 ? (
+              <p className="text-xs text-zinc-500">
+                {isAdmin ? "No tickets booked across network yet." : "You have not booked any tickets on this device yet."}
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {visible.map((b) => (
+                  <div key={b._id} className="p-4 rounded-xl bg-zinc-950 border border-zinc-800 flex justify-between items-center text-xs">
+                    <div>
+                      <p className="font-bold text-white">{b.movieTitle} <span className="text-rose-400">({b.seats.join(", ")})</span></p>
+                      <p className="text-zinc-400 mt-0.5">{b.userName} • {b.paymentMethod} ({b.paymentId})</p>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 font-semibold">₹{b.amount}</span>
                   </div>
-                  <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 font-semibold">
-                    ₹{b.amount}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
+                ))}
+              </div>
+            );
+          })()}
         </section>
       </main>
     </div>
