@@ -1047,11 +1047,11 @@ export default function App() {
                         : "border-zinc-800 hover:border-zinc-700"
                     }`}
                   >
-                    <div className="relative aspect-[2/3] w-full h-72 w-full w-full h-72 rounded-2xl overflow-hidden">
+                    <div className="relative aspect-[2/3] w-full h-80 rounded-xl overflow-hidden bg-neutral-950 flex items-start justify-center">
                       <img
                         src={CUSTOM_POSTER_MAP[movie.title] || movie.poster}
                         alt={movie.title}
-                        className="h-full w-full object-cover group-hover:scale-105 transition duration-300 object-top"
+                        className="group-hover:scale-105 transition duration-300 w-full h-full object-contain object-top"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-transparent to-transparent" />
                       <span className="absolute top-3 left-3 text-[10px] font-bold bg-zinc-950/85 backdrop-blur px-2.5 py-1 rounded-lg text-zinc-200 border border-zinc-800">
