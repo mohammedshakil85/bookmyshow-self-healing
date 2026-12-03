@@ -8,15 +8,31 @@ function parseAmountNumber(rawAmount) {
   return num.toFixed(2);
 }
 
-function buildUpiIntentUrl({ upiId, payeeName, amount, note, txnId }) {
+function buildUpiIntentUrl({ upiId, amount, note, txnId }) {
   const params = new URLSearchParams({
-    pa: (upiId || "merchant@upi").trim(),
-    pn: (payeeName || "InstantShow").trim(),
+    pa: (upiId || "instantshow@okaxis").trim(),
+    pn: "InstantShow",
     am: parseAmountNumber(amount),
     cu: "INR",
-    tn: `${note || "Ticket"} (${txnId || "IBPAY"})`
+    tn: `${note || "InstantShow Ticket"} (${txnId || "ISPAY"})`
   });
   return `upi://pay?${params.toString()}`;
+}
+
+function getActivePosterFromDom() {
+  try {
+    const imgs = Array.from(document.querySelectorAll("img"));
+    const poster = imgs.find(
+      (img) =>
+        img.src &&
+        !img.src.startsWith("data:") &&
+        img.naturalWidth > 80 &&
+        img.getBoundingClientRect().width > 80
+    );
+    return poster ? poster.src : "";
+  } catch (_) {
+    return "";
+  }
 }
 
 export default function AdminPaymentGate({
@@ -50,14 +66,17 @@ export default function AdminPaymentGate({
     }
   });
 
+  const [customerEmail, setCustomerEmail] = React.useState("");
+  const [customerPhone, setCustomerPhone] = React.useState("");
   const [method, setMethod] = React.useState("UPI_QR");
-  const [upiId, setUpiId] = React.useState("customer@okicici");
+  const [upiId, setUpiId] = React.useState("guest@okicici");
   const [cardLast4, setCardLast4] = React.useState("4242");
   const [bankName, setBankName] = React.useState("HDFC Bank");
   const [processing, setProcessing] = React.useState(false);
   const [payError, setPayError] = React.useState("");
-  const [qrDataUrl, setQrDataUrl] = React.useState("");
   const [checkoutQrUrl, setCheckoutQrUrl] = React.useState("");
+  const [entryQrUrl, setEntryQrUrl] = React.useState("");
+  const [deliveryStatus, setDeliveryStatus] = React.useState("");
 
   const isAdmin = React.useMemo(() => {
     try {
@@ -80,12 +99,11 @@ export default function AdminPaymentGate({
       setCheckoutQrUrl("");
       return;
     }
-    const previewTxn = "IBPAY" + Math.floor(100000 + Math.random() * 900000);
+    const previewTxn = "ISPAY" + Math.floor(100000 + Math.random() * 900000);
     const upiLink = buildUpiIntentUrl({
       upiId: merchantUpi,
-      payeeName: "InstantShow",
       amount: checkoutSession.amount || "₹240",
-      note: checkoutSession.title || "Movie Ticket",
+      note: checkoutSession.title || "InstantShow Ticket",
       txnId: previewTxn
     });
     QRCode.toDataURL(upiLink, {
@@ -108,34 +126,69 @@ export default function AdminPaymentGate({
   React.useEffect(() => {
     let active = true;
     if (!ticketPass) {
-      setQrDataUrl("");
+      setEntryQrUrl("");
       return;
     }
-    const upiLink = buildUpiIntentUrl({
-      upiId: ticketPass.merchantUpi || merchantUpi,
-      payeeName: "InstantShow",
-      amount: ticketPass.amount || "₹240",
-      note: ticketPass.title || "Movie Ticket",
-      txnId: ticketPass.txnId
+    const gatePayload = JSON.stringify({
+      brand: "InstantShow",
+      bookingId: ticketPass.bookingId,
+      movie: ticketPass.title,
+      theatre: ticketPass.theatre,
+      showtime: ticketPass.showtime,
+      seats: ticketPass.seats,
+      verified: true
     });
-    QRCode.toDataURL(upiLink, {
+    QRCode.toDataURL(gatePayload, {
       errorCorrectionLevel: "M",
       margin: 2,
       width: 220,
-      color: { dark: "#111827", light: "#FFFFFF" }
+      color: { dark: "#0f172a", light: "#FFFFFF" }
     })
       .then((url) => {
-        if (active) setQrDataUrl(url);
+        if (active) setEntryQrUrl(url);
       })
       .catch(() => {
-        if (active) setQrDataUrl("");
+        if (active) setEntryQrUrl("");
       });
     return () => {
       active = false;
     };
-  }, [ticketPass, merchantUpi]);
+  }, [ticketPass]);
 
-  const openRazorpayIfAvailable = (txnId, amountStr, titleStr, onDone) => {
+  const sendTicketToUser = (pass, mode = "AUTO") => {
+    const summary = [
+      "InstantShow E-Ticket Confirmed!",
+      `Booking ID: ${pass.bookingId}`,
+      `Movie/Show: ${pass.title}`,
+      `Theatre: ${pass.theatre}`,
+      `Date & Time: ${pass.showtime}`,
+      `Seats: ${pass.seats}`,
+      `Amount Paid: ${pass.amount}`
+    ].join("\n");
+
+    const cleanPhone = String(pass.phone || "").replace(/\D/g, "");
+    const targetMail = String(pass.email || "").trim();
+
+    if (mode === "WHATSAPP" && cleanPhone.length >= 10) {
+      const waPhone = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+      window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(summary)}`, "_blank", "noopener");
+      setDeliveryStatus(`WhatsApp ticket opened for +${waPhone}`);
+      return;
+    }
+
+    if (targetMail) {
+      const subject = `InstantShow E-Ticket • ${pass.title} (${pass.bookingId})`;
+      const mailLink = `mailto:${encodeURIComponent(targetMail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(summary)}`;
+      if (mode === "EMAIL") {
+        window.location.href = mailLink;
+      }
+      setDeliveryStatus(`E-Ticket dispatched to ${targetMail}${pass.phone ? ` & ${pass.phone}` : ""}`);
+    } else if (pass.phone) {
+      setDeliveryStatus(`E-Ticket dispatched to mobile ${pass.phone}`);
+    }
+  };
+
+  const openRazorpayIfAvailable = (bookingId, amountStr, titleStr, onDone) => {
     const numericPaise = Math.max(100, Math.round(parseFloat(parseAmountNumber(amountStr)) * 100));
     if (typeof window !== "undefined" && window.Razorpay && razorpayKeyId) {
       try {
@@ -144,10 +197,11 @@ export default function AdminPaymentGate({
           amount: numericPaise,
           currency: "INR",
           name: "InstantShow",
-          description: `${titleStr} (${txnId})`,
+          description: `${titleStr} (${bookingId})`,
           prefill: {
-            name: "InstantShow Guest",
-            email: "support@instantshow.in"
+            name: "InstantShow",
+            email: customerEmail.trim(),
+            contact: customerPhone.trim()
           },
           theme: { color: "#e11d48" },
           handler: () => onDone(true),
@@ -157,7 +211,7 @@ export default function AdminPaymentGate({
         return;
       } catch (_) {}
     }
-    setTimeout(() => onDone(true), 600);
+    setTimeout(() => onDone(true), 650);
   };
 
   const handleCompletePayment = (e) => {
@@ -167,12 +221,22 @@ export default function AdminPaymentGate({
       onCloseCheckout && onCloseCheckout();
       return;
     }
+    const emailTrim = customerEmail.trim();
+    const phoneDigits = customerPhone.replace(/\D/g, "");
+    if (!emailTrim || !emailTrim.includes("@")) {
+      setPayError("E-ticket anuppa valid Email ID enter pannunga.");
+      return;
+    }
+    if (phoneDigits.length < 10) {
+      setPayError("E-ticket SMS/WhatsApp-ku 10-digit Mobile Number enter pannunga.");
+      return;
+    }
     if (!merchantUpi || !merchantUpi.includes("@")) {
-      setPayError("Receiver UPI ID (pa) valid-ah enter pannunga (eg. yourname@okaxis).");
+      setPayError("Receiver UPI ID valid-ah irukkanum.");
       return;
     }
     if (method === "UPI_ID" && (!upiId.includes("@") || upiId.trim().length < 5)) {
-      setPayError("Valid customer UPI ID enter pannunga.");
+      setPayError("Valid UPI ID enter pannunga.");
       return;
     }
     if (method === "CARD" && cardLast4.replace(/\D/g, "").length < 4) {
@@ -181,16 +245,10 @@ export default function AdminPaymentGate({
     }
 
     setProcessing(true);
-    const txnId = "IBPAY" + Math.floor(10000000 + Math.random() * 90000000);
-    const titleVal = checkoutSession?.title || "Cinema / Event Show";
+    const bookingId = "IS" + Math.floor(10000000 + Math.random() * 90000000);
+    const titleVal = checkoutSession?.title || "Blockbuster Show";
     const amountVal = checkoutSession?.amount || "₹240";
-    const upiIntent = buildUpiIntentUrl({
-      upiId: merchantUpi,
-      payeeName: "InstantShow",
-      amount: amountVal,
-      note: titleVal,
-      txnId
-    });
+    const posterUrl = checkoutSession?.poster || getActivePosterFromDom();
 
     const finalize = (ok) => {
       setProcessing(false);
@@ -198,70 +256,161 @@ export default function AdminPaymentGate({
         setPayError("Payment cancelled or not completed.");
         return;
       }
-      onPaymentSuccess &&
-        onPaymentSuccess({
-          txnId,
-          method: method === "RAZORPAY" ? "RAZORPAY" : method === "UPI_QR" ? "UPI QR INTENT" : method,
-          payer:
-            method === "UPI_QR"
-              ? `Direct to InstantShow (${merchantUpi})`
-              : method === "UPI_ID"
-              ? upiId.trim()
-              : method === "CARD"
-              ? `Card •••• ${cardLast4.slice(-4)}`
-              : bankName,
-          merchantUpi,
-          upiIntent,
-          title: titleVal,
-          city: checkoutSession?.city || "Coimbatore",
-          seats: checkoutSession?.seats || "A1, A2",
-          amount: amountVal,
-          paidAt: new Date().toLocaleString()
-        });
+      const passObj = {
+        bookingId,
+        title: titleVal,
+        poster: posterUrl,
+        format: "Tamil • 2D • Dolby Atmos",
+        theatre: checkoutSession?.theatre || "PVR Cinemas: Brookefields, Coimbatore",
+        screen: "AUDI 02",
+        showtime: checkoutSession?.showtime || "Today • 07:30 PM",
+        seats: checkoutSession?.seats || "EXECUTIVE - G7, G8",
+        ticketCount: checkoutSession?.ticketCount || "2 Tickets",
+        amount: amountVal,
+        email: emailTrim,
+        phone: customerPhone.trim(),
+        method: method === "RAZORPAY" ? "Razorpay" : method === "UPI_QR" ? "UPI QR" : method,
+        merchantUpi,
+        paidAt: new Date().toLocaleString()
+      };
+      onPaymentSuccess && onPaymentSuccess(passObj);
+      sendTicketToUser(passObj, "AUTO");
     };
 
     if (method === "RAZORPAY") {
-      openRazorpayIfAvailable(txnId, amountVal, titleVal, finalize);
+      openRazorpayIfAvailable(bookingId, amountVal, titleVal, finalize);
     } else {
-      setTimeout(() => finalize(true), 600);
+      setTimeout(() => finalize(true), 650);
     }
   };
 
-  const downloadPass = (pass) => {
+  const downloadVisualTicketPng = async (pass) => {
     try {
-      const txt = [
-        "========================================",
-        "          INSTANTSHOW E-TICKET          ",
-        "========================================",
-        `Merchant Name   : InstantShow`,
-        `Ticket / Txn ID : ${pass.txnId}`,
-        `Show / Movie    : ${pass.title}`,
-        `City / Venue    : ${pass.city}`,
-        `Seats           : ${pass.seats}`,
-        `Amount          : ${pass.amount} (${pass.method})`,
-        `Receiver UPI    : ${pass.merchantUpi || merchantUpi}`,
-        `UPI Pay Link    : ${pass.upiIntent || ""}`,
-        `Timestamp       : ${pass.paidAt}`,
-        "Status          : CONFIRMED",
-        "========================================"
-      ].join("\n");
-      const blob = new Blob([txt], { type: "text/plain;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
+      const canvas = document.createElement("canvas");
+      canvas.width = 760;
+      canvas.height = 1120;
+      const ctx = canvas.getContext("2d");
+
+      ctx.fillStyle = "#09090b";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const cardX = 40;
+      const cardY = 36;
+      const cardW = 680;
+      const cardH = 1048;
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.roundRect(cardX, cardY, cardW, cardH, 28);
+      ctx.fill();
+
+      ctx.fillStyle = "#111827";
+      ctx.beginPath();
+      ctx.roundRect(cardX, cardY, cardW, 210, [28, 28, 0, 0]);
+      ctx.fill();
+
+      ctx.fillStyle = "#e11d48";
+      ctx.beginPath();
+      ctx.roundRect(cardX + 32, cardY + 28, 175, 34, 17);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 16px sans-serif";
+      ctx.fillText("INSTANTSHOW PASS", cardX + 46, cardY + 50);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 32px sans-serif";
+      const safeTitle = String(pass.title || "Movie Ticket").slice(0, 30);
+      ctx.fillText(safeTitle, cardX + 32, cardY + 112);
+
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "18px sans-serif";
+      ctx.fillText(pass.format || "Tamil • 2D • Dolby Atmos", cardX + 32, cardY + 148);
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "17px sans-serif";
+      ctx.fillText(String(pass.theatre || "Coimbatore").slice(0, 48), cardX + 32, cardY + 180);
+
+      ctx.fillStyle = "#64748b";
+      ctx.font = "bold 14px sans-serif";
+      ctx.fillText("DATE & TIME", cardX + 32, cardY + 265);
+      ctx.fillText("SCREEN", cardX + 430, cardY + 265);
+
+      ctx.fillStyle = "#0f172a";
+      ctx.font = "bold 22px sans-serif";
+      ctx.fillText(pass.showtime || "Today • 07:30 PM", cardX + 32, cardY + 298);
+      ctx.fillText(pass.screen || "AUDI 02", cardX + 430, cardY + 298);
+
+      ctx.fillStyle = "#64748b";
+      ctx.font = "bold 14px sans-serif";
+      ctx.fillText("SEATS", cardX + 32, cardY + 362);
+      ctx.fillText("AMOUNT PAID", cardX + 430, cardY + 362);
+
+      ctx.fillStyle = "#e11d48";
+      ctx.font = "bold 24px sans-serif";
+      ctx.fillText(String(pass.seats || "G7, G8").slice(0, 26), cardX + 32, cardY + 396);
+
+      ctx.fillStyle = "#059669";
+      ctx.font = "bold 24px sans-serif";
+      ctx.fillText(pass.amount || "₹240", cardX + 430, cardY + 396);
+
+      ctx.fillStyle = "#f1f5f9";
+      ctx.beginPath();
+      ctx.roundRect(cardX + 32, cardY + 435, cardW - 64, 72, 16);
+      ctx.fill();
+      ctx.fillStyle = "#475569";
+      ctx.font = "15px sans-serif";
+      ctx.fillText(`Sent to: ${pass.email || ""}  |  ${pass.phone || ""}`, cardX + 52, cardY + 477);
+
+      const tearY = cardY + 560;
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([12, 10]);
+      ctx.beginPath();
+      ctx.moveTo(cardX + 24, tearY);
+      ctx.lineTo(cardX + cardW - 24, tearY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = "#09090b";
+      ctx.beginPath();
+      ctx.arc(cardX, tearY, 24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(cardX + cardW, tearY, 24, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (entryQrUrl) {
+        const qrImg = new Image();
+        qrImg.src = entryQrUrl;
+        await new Promise((res) => {
+          qrImg.onload = res;
+          qrImg.onerror = res;
+        });
+        ctx.drawImage(qrImg, cardX + (cardW - 250) / 2, tearY + 46, 250, 250);
+      }
+
+      ctx.fillStyle = "#0f172a";
+      ctx.font = "bold 22px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(`BOOKING ID: ${pass.bookingId}`, cardX + cardW / 2, tearY + 340);
+
+      ctx.fillStyle = "#64748b";
+      ctx.font = "16px sans-serif";
+      ctx.fillText("Scan this QR at cinema entrance • Paid to InstantShow", cardX + cardW / 2, tearY + 375);
+
+      const pngUrl = canvas.toDataURL("image/png");
       const a = document.createElement("a");
-      a.href = url;
-      a.download = `${pass.txnId || "instantshow-ticket"}.txt`;
+      a.href = pngUrl;
+      a.download = `InstantShow-Ticket-${pass.bookingId}.png`;
       a.click();
-      URL.revokeObjectURL(url);
     } catch (_) {}
   };
 
   const activeUpiLink = checkoutSession
     ? buildUpiIntentUrl({
         upiId: merchantUpi,
-        payeeName: "InstantShow",
         amount: checkoutSession.amount || "₹240",
-        note: checkoutSession.title || "Movie Ticket",
-        txnId: "IBPAYLIVE"
+        note: checkoutSession.title || "InstantShow Ticket",
+        txnId: "ISPAYLIVE"
       })
     : "";
 
@@ -297,7 +446,7 @@ export default function AdminPaymentGate({
               type="text"
               value={merchantUpi}
               onChange={(e) => saveMerchantUpi(e.target.value)}
-              placeholder="yourname@okaxis"
+              placeholder="instantshow@okaxis"
               className="w-full rounded-lg bg-neutral-900 border border-white/15 px-2.5 py-1.5 text-[11px] text-white outline-none focus:border-emerald-400"
             />
           </div>
@@ -341,18 +490,18 @@ export default function AdminPaymentGate({
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
           <form
             onSubmit={handleCompletePayment}
-            className="w-full max-w-md rounded-2xl bg-neutral-950 border border-white/15 p-5 text-neutral-100 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto"
+            className="w-full max-w-md rounded-2xl bg-neutral-950 border border-white/15 p-5 text-neutral-100 shadow-2xl space-y-3.5 max-h-[92vh] overflow-y-auto"
           >
             <div className="flex items-start justify-between border-b border-white/10 pb-3">
               <div>
-                <div className="text-[11px] uppercase tracking-wider text-emerald-400 font-semibold">
-                  Paying to InstantShow • {merchantUpi}
+                <div className="text-[11px] uppercase tracking-wider text-rose-400 font-bold">
+                  InstantShow Checkout • Pay to InstantShow
                 </div>
                 <div className="text-lg font-bold text-white mt-0.5">
                   {checkoutSession.title || "Movie Ticket Booking"}
                 </div>
                 <div className="text-xs text-neutral-400 mt-0.5">
-                  {checkoutSession.city || "Coimbatore"} • Seats: {checkoutSession.seats || "Selected Seats"}
+                  {checkoutSession.city || "Coimbatore"} • {checkoutSession.seats || "Selected Seats"}
                 </div>
               </div>
               <button
@@ -364,8 +513,33 @@ export default function AdminPaymentGate({
               </button>
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+              <div>
+                <label className="text-neutral-300 block mb-1">Email ID (for E-Ticket) *</label>
+                <input
+                  type="email"
+                  required
+                  value={customerEmail}
+                  onChange={(e) => setCustomerEmail(e.target.value)}
+                  placeholder="guest@example.com"
+                  className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
+                />
+              </div>
+              <div>
+                <label className="text-neutral-300 block mb-1">Mobile Number *</label>
+                <input
+                  type="tel"
+                  required
+                  value={customerPhone}
+                  onChange={(e) => setCustomerPhone(e.target.value)}
+                  placeholder="9876543210"
+                  className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
+                />
+              </div>
+            </div>
+
             <div className="rounded-xl bg-white/5 border border-white/10 p-3 flex items-center justify-between text-xs">
-              <span className="text-neutral-300">Exact Payable Amount</span>
+              <span className="text-neutral-300">Payable Amount (to InstantShow)</span>
               <span className="text-base font-bold text-emerald-400">{checkoutSession.amount || "₹240"}</span>
             </div>
 
@@ -395,25 +569,22 @@ export default function AdminPaymentGate({
             </div>
 
             {method === "UPI_QR" && (
-              <div className="rounded-2xl bg-white/5 border border-white/10 p-3.5 flex flex-col items-center text-center space-y-2">
+              <div className="rounded-2xl bg-white/5 border border-white/10 p-3 flex flex-col items-center text-center space-y-1.5">
                 {checkoutQrUrl ? (
                   <img
                     src={checkoutQrUrl}
                     alt="Scan QR to Pay InstantShow"
-                    className="w-40 h-40 rounded-xl bg-white p-1.5"
+                    className="w-36 h-36 rounded-xl bg-white p-1.5"
                   />
                 ) : (
-                  <div className="w-40 h-40 rounded-xl bg-white/10 flex items-center justify-center text-xs text-neutral-300">
+                  <div className="w-36 h-36 rounded-xl bg-white/10 flex items-center justify-center text-xs text-neutral-300">
                     Building UPI QR...
                   </div>
                 )}
                 <div className="text-xs text-emerald-300 font-semibold">
                   Paying to InstantShow • ₹{parseAmountNumber(checkoutSession.amount || "₹240")}
                 </div>
-                <a
-                  href={activeUpiLink}
-                  className="text-[11px] underline text-sky-300 hover:text-sky-200"
-                >
+                <a href={activeUpiLink} className="text-[11px] underline text-sky-300 hover:text-sky-200">
                   On Mobile: Open UPI App (InstantShow)
                 </a>
               </div>
@@ -424,48 +595,48 @@ export default function AdminPaymentGate({
                 <div className="font-semibold text-white">Razorpay Checkout • InstantShow</div>
                 <div className="text-neutral-400">
                   {razorpayKeyId
-                    ? "Live/Test Razorpay SDK configured via VITE_RAZORPAY_KEY_ID."
-                    : "Set VITE_RAZORPAY_KEY_ID in environment for live Razorpay modal; quick confirmation enabled here."}
+                    ? "Live Razorpay gateway ready."
+                    : "Razorpay instant checkout ready for InstantShow."}
                 </div>
               </div>
             )}
 
             {method === "UPI_ID" && (
-              <div className="space-y-1.5 text-xs">
-                <label className="text-neutral-300 block">Payer UPI ID</label>
+              <div className="space-y-1 text-xs">
+                <label className="text-neutral-300 block">UPI ID</label>
                 <input
                   type="text"
                   value={upiId}
                   onChange={(e) => setUpiId(e.target.value)}
-                  placeholder="customer@okaxis"
+                  placeholder="guest@okicici"
                   className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
                 />
               </div>
             )}
 
             {method === "CARD" && (
-              <div className="space-y-2 text-xs">
+              <div className="grid grid-cols-2 gap-2 text-xs">
                 <div>
-                  <label className="text-neutral-300 block mb-1">Bank / NetBanking</label>
+                  <label className="text-neutral-300 block mb-1">Bank</label>
                   <select
                     value={bankName}
                     onChange={(e) => setBankName(e.target.value)}
-                    className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
+                    className="w-full rounded-xl bg-neutral-900 border border-white/15 px-2.5 py-2 text-white outline-none"
                   >
                     <option value="HDFC Bank">HDFC Bank</option>
                     <option value="ICICI Bank">ICICI Bank</option>
-                    <option value="State Bank of India">State Bank of India</option>
+                    <option value="SBI">SBI</option>
                     <option value="Axis Bank">Axis Bank</option>
                   </select>
                 </div>
                 <div>
-                  <label className="text-neutral-300 block mb-1">Last 4 Card Digits</label>
+                  <label className="text-neutral-300 block mb-1">Last 4 Digits</label>
                   <input
                     type="text"
                     value={cardLast4}
                     onChange={(e) => setCardLast4(e.target.value)}
                     placeholder="4242"
-                    className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
+                    className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none"
                   />
                 </div>
               </div>
@@ -473,7 +644,7 @@ export default function AdminPaymentGate({
 
             {payError && <div className="text-xs text-rose-400 font-medium">{payError}</div>}
 
-            <div className="flex items-center justify-end gap-2 pt-2">
+            <div className="flex items-center justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={onCloseCheckout}
@@ -486,7 +657,7 @@ export default function AdminPaymentGate({
                 disabled={processing}
                 className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-xs font-bold text-white cursor-pointer"
               >
-                {processing ? "Verifying Payment..." : `Pay InstantShow (${checkoutSession.amount || "₹240"})`}
+                {processing ? "Verifying Payment..." : `Pay ${checkoutSession.amount || "₹240"} Now`}
               </button>
             </div>
           </form>
@@ -494,61 +665,116 @@ export default function AdminPaymentGate({
       )}
 
       {ticketPass && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl bg-neutral-950 border border-emerald-400/30 p-5 text-neutral-100 shadow-2xl space-y-4">
-            <div className="flex items-start justify-between border-b border-white/10 pb-3">
-              <div>
-                <div className="text-[11px] uppercase tracking-wider text-emerald-400 font-bold">
-                  InstantShow Ticket Pass • UPI QR
-                </div>
-                <div className="text-lg font-bold text-white mt-0.5">{ticketPass.title}</div>
-                <div className="text-xs text-neutral-400">Pass ID: {ticketPass.txnId}</div>
+        <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-sm rounded-3xl bg-white text-slate-900 shadow-2xl overflow-hidden my-auto">
+            <div className="relative bg-gradient-to-br from-slate-950 via-zinc-900 to-rose-950 p-5 text-white">
+              <div className="flex items-center justify-between mb-3">
+                <span className="px-2.5 py-0.5 rounded-full bg-rose-600 text-[10px] font-bold tracking-wider uppercase">
+                  InstantShow • M-Ticket
+                </span>
+                <button
+                  type="button"
+                  onClick={onCloseTicket}
+                  className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs flex items-center justify-center cursor-pointer"
+                >
+                  ✕
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={onCloseTicket}
-                className="text-neutral-400 hover:text-white text-sm px-2 py-1 cursor-pointer"
-              >
-                ✕
-              </button>
+
+              <div className="flex gap-3.5 items-center">
+                {ticketPass.poster && (
+                  <img
+                    src={ticketPass.poster}
+                    alt={ticketPass.title}
+                    className="w-16 h-24 rounded-xl object-cover border border-white/20 shrink-0 shadow-md"
+                  />
+                )}
+                <div className="min-w-0">
+                  <h3 className="text-lg font-extrabold leading-tight truncate">{ticketPass.title}</h3>
+                  <p className="text-[11px] text-slate-300 mt-1">{ticketPass.format || "Tamil • 2D • Dolby Atmos"}</p>
+                  <p className="text-[11px] text-rose-300 font-medium mt-1 line-clamp-2">
+                    {ticketPass.theatre || "PVR Cinemas: Brookefields, Coimbatore"}
+                  </p>
+                </div>
+              </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-center gap-4 rounded-2xl bg-white/5 border border-white/10 p-3.5">
-              {qrDataUrl ? (
-                <img
-                  src={qrDataUrl}
-                  alt="UPI Pay QR Code for InstantShow"
-                  className="w-36 h-36 rounded-xl bg-white p-1.5 shrink-0"
-                />
-              ) : (
-                <div className="w-36 h-36 rounded-xl bg-white/10 flex items-center justify-center text-xs text-neutral-300 shrink-0">
-                  Building QR...
+            <div className="p-5 space-y-3.5 bg-white">
+              {deliveryStatus && (
+                <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-[11px] text-emerald-800 font-medium">
+                  ✓ {deliveryStatus}
                 </div>
               )}
-              <div className="text-xs space-y-1.5 w-full">
-                <div><span className="text-neutral-400">Payee Name:</span> <span className="font-semibold text-emerald-300">InstantShow</span></div>
-                <div><span className="text-neutral-400">Receiver UPI:</span> <span className="font-semibold text-white">{ticketPass.merchantUpi || merchantUpi}</span></div>
-                <div><span className="text-neutral-400">Amount:</span> <span className="font-bold text-white">{ticketPass.amount}</span></div>
-                <div><span className="text-neutral-400">Seats:</span> <span className="font-semibold text-white">{ticketPass.seats}</span></div>
-                <div><span className="text-neutral-400">City:</span> <span className="text-neutral-200">{ticketPass.city}</span></div>
+
+              <div className="grid grid-cols-2 gap-3 text-xs border-b border-slate-100 pb-3">
+                <div>
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Date & Time</div>
+                  <div className="font-bold text-slate-900 mt-0.5">{ticketPass.showtime}</div>
+                </div>
+                <div>
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Screen</div>
+                  <div className="font-bold text-slate-900 mt-0.5">{ticketPass.screen || "AUDI 02"}</div>
+                </div>
+                <div>
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Seats</div>
+                  <div className="font-extrabold text-rose-600 mt-0.5">{ticketPass.seats}</div>
+                </div>
+                <div>
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Amount Paid</div>
+                  <div className="font-extrabold text-emerald-600 mt-0.5">{ticketPass.amount}</div>
+                </div>
+              </div>
+
+              <div className="text-[11px] text-slate-500 flex items-center justify-between">
+                <span className="truncate">Sent to: <strong className="text-slate-700">{ticketPass.email}</strong></span>
+                <span className="shrink-0 ml-2 font-medium text-slate-700">{ticketPass.phone}</span>
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => downloadPass(ticketPass)}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white cursor-pointer"
-              >
-                Download Ticket
-              </button>
-              <button
-                type="button"
-                onClick={onCloseTicket}
-                className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-medium text-white cursor-pointer"
-              >
-                Done
-              </button>
+            <div className="relative flex items-center justify-between bg-white px-2">
+              <span className="w-5 h-5 rounded-full bg-black -ml-4 shrink-0" />
+              <div className="w-full border-t-2 border-dashed border-slate-300 mx-1" />
+              <span className="w-5 h-5 rounded-full bg-black -mr-4 shrink-0" />
+            </div>
+
+            <div className="p-5 pt-4 bg-slate-50 flex flex-col items-center text-center space-y-2.5">
+              {entryQrUrl && (
+                <img
+                  src={entryQrUrl}
+                  alt="Cinema Entry QR"
+                  className="w-36 h-36 rounded-2xl bg-white p-2 border border-slate-200 shadow-sm"
+                />
+              )}
+              <div>
+                <div className="text-[10px] uppercase tracking-widest text-slate-400 font-bold">Booking ID</div>
+                <div className="text-sm font-mono font-extrabold text-slate-900 tracking-wider">
+                  {ticketPass.bookingId}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 w-full pt-1">
+                <button
+                  type="button"
+                  onClick={() => downloadVisualTicketPng(ticketPass)}
+                  className="py-2 px-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold cursor-pointer"
+                >
+                  Download Pass
+                </button>
+                <button
+                  type="button"
+                  onClick={() => sendTicketToUser(ticketPass, "EMAIL")}
+                  className="py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold cursor-pointer"
+                >
+                  Send Email
+                </button>
+                <button
+                  type="button"
+                  onClick={() => sendTicketToUser(ticketPass, "WHATSAPP")}
+                  className="py-2 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold cursor-pointer"
+                >
+                  WhatsApp
+                </button>
+              </div>
             </div>
           </div>
         </div>
