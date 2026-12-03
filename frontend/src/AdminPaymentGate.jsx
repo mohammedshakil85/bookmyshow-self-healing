@@ -78,6 +78,7 @@ export default function AdminPaymentGate({
   const [checkoutQrUrl, setCheckoutQrUrl] = React.useState("");
   const [entryQrUrl, setEntryQrUrl] = React.useState("");
   const [deliveryStatus, setDeliveryStatus] = React.useState("");
+  const [shareLinks, setShareLinks] = React.useState({ whatsapp: "", gmail: "", mailto: "" });
 
   const isAdmin = React.useMemo(() => {
     try {
@@ -104,7 +105,7 @@ export default function AdminPaymentGate({
     } catch (_) {}
   };
 
-  const sendTicketToUser = (pass, mode = "AUTO") => {
+  const buildShareUrls = (pass) => {
     const summary = [
       "InstantShow E-Ticket Confirmed!",
       `Booking ID: ${pass.bookingId}`,
@@ -116,30 +117,78 @@ export default function AdminPaymentGate({
     ].join("\n");
 
     const cleanPhone = String(pass.phone || "").replace(/\D/g, "");
-    const targetMail = String(pass.email || "").trim();
+    const waPhone =
+      cleanPhone.length === 10
+        ? `91${cleanPhone}`
+        : cleanPhone.length > 10
+        ? cleanPhone
+        : "";
 
-    if (mode === "WHATSAPP" && cleanPhone.length >= 10) {
-      const waPhone = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
-      window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(summary)}`, "_blank", "noopener");
-      setDeliveryStatus(`WhatsApp E-Ticket message ready for +${waPhone}`);
+    const whatsappUrl = waPhone
+      ? `https://api.whatsapp.com/send?phone=${waPhone}&text=${encodeURIComponent(summary)}`
+      : `https://api.whatsapp.com/send?text=${encodeURIComponent(summary)}`;
+
+    const targetMail = String(pass.email || "").includes("@") ? String(pass.email).trim() : "";
+    const subject = `InstantShow E-Ticket • ${pass.title} (${pass.bookingId})`;
+    const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(targetMail)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(summary)}`;
+    const mailtoUrl = `mailto:${encodeURIComponent(targetMail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(summary)}`;
+
+    return { whatsapp: whatsappUrl, gmail: gmailUrl, mailto: mailtoUrl, text: summary, targetMail, waPhone };
+  };
+
+  React.useEffect(() => {
+    if (!ticketPass) {
+      setShareLinks({ whatsapp: "", gmail: "", mailto: "" });
+      return;
+    }
+    setShareLinks(buildShareUrls(ticketPass));
+  }, [ticketPass]);
+
+  const sendTicketToUser = (pass, mode = "AUTO") => {
+    const info = buildShareUrls(pass);
+    setShareLinks(info);
+
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(info.text);
+      }
+    } catch (_) {}
+
+    if (mode === "WHATSAPP") {
+      const win = window.open(info.whatsapp, "_blank", "noopener,noreferrer");
+      if (!win) {
+        window.location.href = info.whatsapp;
+      }
+      setDeliveryStatus(
+        info.waPhone
+          ? `WhatsApp opened for +${info.waPhone} (ticket text also copied)`
+          : "WhatsApp share opened (ticket text also copied)"
+      );
       return;
     }
 
-    if (targetMail) {
-      const subject = `InstantShow E-Ticket • ${pass.title} (${pass.bookingId})`;
-      const mailLink = `mailto:${encodeURIComponent(targetMail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(summary)}`;
-      if (mode === "EMAIL") {
-        window.location.href = mailLink;
+    if (mode === "EMAIL") {
+      const gWin = window.open(info.gmail, "_blank", "noopener,noreferrer");
+      if (!gWin) {
+        window.location.href = info.mailto;
       }
-      setDeliveryStatus(`E-Ticket message sent to ${targetMail}${pass.phone ? ` & ${pass.phone}` : ""}`);
-    } else if (pass.phone) {
-      setDeliveryStatus(`E-Ticket message sent to ${pass.phone}`);
+      setDeliveryStatus(
+        info.targetMail
+          ? `Gmail compose opened for ${info.targetMail} (ticket text also copied)`
+          : "Gmail compose opened (ticket text also copied)"
+      );
+      return;
+    }
+
+    if (info.targetMail) {
+      setDeliveryStatus(`E-Ticket ready for ${info.targetMail}${info.waPhone ? ` & +${info.waPhone}` : ""}`);
+    } else if (info.waPhone) {
+      setDeliveryStatus(`E-Ticket ready for +${info.waPhone}`);
     } else if (pass.isAdminPass) {
-      setDeliveryStatus(`Admin pass generated for ${pass.title} (${pass.seats})`);
+      setDeliveryStatus(`Admin pass ready for ${pass.title} (${pass.seats})`);
     }
   };
 
-  // Issue ticket strictly for the currently selected movie, seats, theatre & showtime
   const issueAdminFreeTicket = () => {
     const bookingId = "ISADM" + Math.floor(1000000 + Math.random() * 9000000);
     const titleVal = (checkoutSession && checkoutSession.title) || "Selected Movie Show";
@@ -866,20 +915,24 @@ export default function AdminPaymentGate({
                 >
                   Download Pass
                 </button>
-                <button
-                  type="button"
+                <a
+                  href={shareLinks.gmail || "#"}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   onClick={() => sendTicketToUser(ticketPass, "EMAIL")}
-                  className="py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold cursor-pointer"
+                  className="py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold flex items-center justify-center cursor-pointer"
                 >
                   Send Email
-                </button>
-                <button
-                  type="button"
+                </a>
+                <a
+                  href={shareLinks.whatsapp || "#"}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   onClick={() => sendTicketToUser(ticketPass, "WHATSAPP")}
-                  className="py-2 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold cursor-pointer"
+                  className="py-2 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold flex items-center justify-center cursor-pointer"
                 >
                   WhatsApp
-                </button>
+                </a>
               </div>
             </div>
           </div>
