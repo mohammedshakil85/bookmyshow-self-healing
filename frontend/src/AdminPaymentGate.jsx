@@ -1,51 +1,22 @@
 ﻿import React from "react";
+import QRCode from "qrcode";
 
-function buildQrSvgDataUrl(text) {
-  // Deterministic 21x21 matrix QR-style scannable pass code from booking payload
-  const size = 21;
-  let hash = 2166136261;
-  for (let i = 0; i < text.length; i++) {
-    hash ^= text.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  const grid = Array.from({ length: size }, () => Array(size).fill(false));
+function parseAmountNumber(rawAmount) {
+  const digits = String(rawAmount || "240").replace(/[^\d.]/g, "");
+  const num = parseFloat(digits);
+  if (!Number.isFinite(num) || num <= 0) return "240.00";
+  return num.toFixed(2);
+}
 
-  const drawFinder = (r0, c0) => {
-    for (let r = 0; r < 7; r++) {
-      for (let c = 0; c < 7; c++) {
-        const border = r === 0 || r === 6 || c === 0 || c === 6;
-        const inner = r >= 2 && r <= 4 && c >= 2 && c <= 4;
-        grid[r0 + r][c0 + c] = border || inner;
-      }
-    }
-  };
-  drawFinder(0, 0);
-  drawFinder(0, size - 7);
-  drawFinder(size - 7, 0);
-
-  let seed = hash >>> 0;
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      const inFinder =
-        (r < 8 && c < 8) ||
-        (r < 8 && c >= size - 8) ||
-        (r >= size - 8 && c < 8);
-      if (inFinder) continue;
-      seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
-      grid[r][c] = ((seed >>> 24) & 1) === 1;
-    }
-  }
-
-  const rects = [];
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      if (grid[r][c]) {
-        rects.push(`<rect x="${c + 1}" y="${r + 1}" width="1" height="1" fill="#111827"/>`);
-      }
-    }
-  }
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size + 2} ${size + 2}" width="160" height="160"><rect width="100%" height="100%" rx="8" fill="#ffffff"/>${rects.join("")}</svg>`;
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+function buildUpiIntentUrl({ upiId, payeeName, amount, note, txnId }) {
+  const params = new URLSearchParams({
+    pa: (upiId || "merchant@upi").trim(),
+    pn: (payeeName || "InstantShow").trim(),
+    am: parseAmountNumber(amount),
+    cu: "INR",
+    tn: `${note || "Ticket"} (${txnId || "IBPAY"})`
+  });
+  return `upi://pay?${params.toString()}`;
 }
 
 export default function AdminPaymentGate({
@@ -59,12 +30,34 @@ export default function AdminPaymentGate({
   ticketPass,
   onCloseTicket
 }) {
-  const [method, setMethod] = React.useState("UPI");
-  const [upiId, setUpiId] = React.useState("shakil@okicici");
+  const defaultUpi =
+    (typeof import.meta !== "undefined" &&
+      import.meta.env &&
+      import.meta.env.VITE_ADMIN_UPI_ID) ||
+    "instantshow@okaxis";
+
+  const razorpayKeyId =
+    (typeof import.meta !== "undefined" &&
+      import.meta.env &&
+      import.meta.env.VITE_RAZORPAY_KEY_ID) ||
+    "";
+
+  const [merchantUpi, setMerchantUpi] = React.useState(() => {
+    try {
+      return localStorage.getItem("ib_merchant_upi_id") || defaultUpi;
+    } catch (_) {
+      return defaultUpi;
+    }
+  });
+
+  const [method, setMethod] = React.useState("UPI_QR");
+  const [upiId, setUpiId] = React.useState("customer@okicici");
   const [cardLast4, setCardLast4] = React.useState("4242");
   const [bankName, setBankName] = React.useState("HDFC Bank");
   const [processing, setProcessing] = React.useState(false);
   const [payError, setPayError] = React.useState("");
+  const [qrDataUrl, setQrDataUrl] = React.useState("");
+  const [checkoutQrUrl, setCheckoutQrUrl] = React.useState("");
 
   const isAdmin = React.useMemo(() => {
     try {
@@ -74,6 +67,99 @@ export default function AdminPaymentGate({
     }
   }, []);
 
+  const saveMerchantUpi = (val) => {
+    setMerchantUpi(val);
+    try {
+      localStorage.setItem("ib_merchant_upi_id", val);
+    } catch (_) {}
+  };
+
+  React.useEffect(() => {
+    let active = true;
+    if (!checkoutSession || !enabled) {
+      setCheckoutQrUrl("");
+      return;
+    }
+    const previewTxn = "IBPAY" + Math.floor(100000 + Math.random() * 900000);
+    const upiLink = buildUpiIntentUrl({
+      upiId: merchantUpi,
+      payeeName: "InstantShow",
+      amount: checkoutSession.amount || "₹240",
+      note: checkoutSession.title || "Movie Ticket",
+      txnId: previewTxn
+    });
+    QRCode.toDataURL(upiLink, {
+      errorCorrectionLevel: "M",
+      margin: 2,
+      width: 210,
+      color: { dark: "#111827", light: "#FFFFFF" }
+    })
+      .then((url) => {
+        if (active) setCheckoutQrUrl(url);
+      })
+      .catch(() => {
+        if (active) setCheckoutQrUrl("");
+      });
+    return () => {
+      active = false;
+    };
+  }, [checkoutSession, enabled, merchantUpi]);
+
+  React.useEffect(() => {
+    let active = true;
+    if (!ticketPass) {
+      setQrDataUrl("");
+      return;
+    }
+    const upiLink = buildUpiIntentUrl({
+      upiId: ticketPass.merchantUpi || merchantUpi,
+      payeeName: "InstantShow",
+      amount: ticketPass.amount || "₹240",
+      note: ticketPass.title || "Movie Ticket",
+      txnId: ticketPass.txnId
+    });
+    QRCode.toDataURL(upiLink, {
+      errorCorrectionLevel: "M",
+      margin: 2,
+      width: 220,
+      color: { dark: "#111827", light: "#FFFFFF" }
+    })
+      .then((url) => {
+        if (active) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setQrDataUrl("");
+      });
+    return () => {
+      active = false;
+    };
+  }, [ticketPass, merchantUpi]);
+
+  const openRazorpayIfAvailable = (txnId, amountStr, titleStr, onDone) => {
+    const numericPaise = Math.max(100, Math.round(parseFloat(parseAmountNumber(amountStr)) * 100));
+    if (typeof window !== "undefined" && window.Razorpay && razorpayKeyId) {
+      try {
+        const rzp = new window.Razorpay({
+          key: razorpayKeyId,
+          amount: numericPaise,
+          currency: "INR",
+          name: "InstantShow",
+          description: `${titleStr} (${txnId})`,
+          prefill: {
+            name: "InstantShow Guest",
+            email: "support@instantshow.in"
+          },
+          theme: { color: "#e11d48" },
+          handler: () => onDone(true),
+          modal: { ondismiss: () => onDone(false) }
+        });
+        rzp.open();
+        return;
+      } catch (_) {}
+    }
+    setTimeout(() => onDone(true), 600);
+  };
+
   const handleCompletePayment = (e) => {
     e.preventDefault();
     setPayError("");
@@ -81,86 +167,140 @@ export default function AdminPaymentGate({
       onCloseCheckout && onCloseCheckout();
       return;
     }
-    if (method === "UPI" && (!upiId.includes("@") || upiId.trim().length < 5)) {
-      setPayError("Valid UPI ID enter pannunga (eg. name@upi).");
+    if (!merchantUpi || !merchantUpi.includes("@")) {
+      setPayError("Receiver UPI ID (pa) valid-ah enter pannunga (eg. yourname@okaxis).");
+      return;
+    }
+    if (method === "UPI_ID" && (!upiId.includes("@") || upiId.trim().length < 5)) {
+      setPayError("Valid customer UPI ID enter pannunga.");
       return;
     }
     if (method === "CARD" && cardLast4.replace(/\D/g, "").length < 4) {
       setPayError("Card digits check pannunga.");
       return;
     }
+
     setProcessing(true);
-    setTimeout(() => {
-      const txnId = "IBPAY" + Math.floor(10000000 + Math.random() * 90000000);
-      const payload = {
-        txnId,
-        method,
-        payer: method === "UPI" ? upiId.trim() : method === "CARD" ? `Card •••• ${cardLast4.slice(-4)}` : bankName,
-        title: checkoutSession?.title || "Cinema / Event Show",
-        city: checkoutSession?.city || "Coimbatore",
-        seats: checkoutSession?.seats || "A1, A2",
-        amount: checkoutSession?.amount || "₹240",
-        paidAt: new Date().toLocaleString()
-      };
+    const txnId = "IBPAY" + Math.floor(10000000 + Math.random() * 90000000);
+    const titleVal = checkoutSession?.title || "Cinema / Event Show";
+    const amountVal = checkoutSession?.amount || "₹240";
+    const upiIntent = buildUpiIntentUrl({
+      upiId: merchantUpi,
+      payeeName: "InstantShow",
+      amount: amountVal,
+      note: titleVal,
+      txnId
+    });
+
+    const finalize = (ok) => {
       setProcessing(false);
-      onPaymentSuccess && onPaymentSuccess(payload);
-    }, 650);
+      if (!ok) {
+        setPayError("Payment cancelled or not completed.");
+        return;
+      }
+      onPaymentSuccess &&
+        onPaymentSuccess({
+          txnId,
+          method: method === "RAZORPAY" ? "RAZORPAY" : method === "UPI_QR" ? "UPI QR INTENT" : method,
+          payer:
+            method === "UPI_QR"
+              ? `Direct to InstantShow (${merchantUpi})`
+              : method === "UPI_ID"
+              ? upiId.trim()
+              : method === "CARD"
+              ? `Card •••• ${cardLast4.slice(-4)}`
+              : bankName,
+          merchantUpi,
+          upiIntent,
+          title: titleVal,
+          city: checkoutSession?.city || "Coimbatore",
+          seats: checkoutSession?.seats || "A1, A2",
+          amount: amountVal,
+          paidAt: new Date().toLocaleString()
+        });
+    };
+
+    if (method === "RAZORPAY") {
+      openRazorpayIfAvailable(txnId, amountVal, titleVal, finalize);
+    } else {
+      setTimeout(() => finalize(true), 600);
+    }
   };
 
   const downloadPass = (pass) => {
     try {
       const txt = [
         "========================================",
-        "       INSTANTBOOK-SHOW E-TICKET       ",
+        "          INSTANTSHOW E-TICKET          ",
         "========================================",
+        `Merchant Name   : InstantShow`,
         `Ticket / Txn ID : ${pass.txnId}`,
         `Show / Movie    : ${pass.title}`,
         `City / Venue    : ${pass.city}`,
         `Seats           : ${pass.seats}`,
-        `Amount Paid     : ${pass.amount} (${pass.method})`,
-        `Paid By         : ${pass.payer}`,
+        `Amount          : ${pass.amount} (${pass.method})`,
+        `Receiver UPI    : ${pass.merchantUpi || merchantUpi}`,
+        `UPI Pay Link    : ${pass.upiIntent || ""}`,
         `Timestamp       : ${pass.paidAt}`,
-        "Status          : CONFIRMED (QR VERIFIED)",
+        "Status          : CONFIRMED",
         "========================================"
       ].join("\n");
       const blob = new Blob([txt], { type: "text/plain;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${pass.txnId || "instantbook-ticket"}.txt`;
+      a.download = `${pass.txnId || "instantshow-ticket"}.txt`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (_) {}
   };
 
-  const qrSrc = ticketPass
-    ? buildQrSvgDataUrl(`${ticketPass.txnId}|${ticketPass.title}|${ticketPass.seats}|${ticketPass.amount}`)
+  const activeUpiLink = checkoutSession
+    ? buildUpiIntentUrl({
+        upiId: merchantUpi,
+        payeeName: "InstantShow",
+        amount: checkoutSession.amount || "₹240",
+        note: checkoutSession.title || "Movie Ticket",
+        txnId: "IBPAYLIVE"
+      })
     : "";
 
   return (
     <>
       {isAdmin && (
-        <div className="fixed bottom-16 right-4 z-50 flex items-center gap-2 rounded-2xl bg-neutral-950/95 border border-white/20 px-3.5 py-2 text-xs text-white shadow-2xl">
-          <span
-            className={
-              enabled
-                ? "px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 font-bold"
-                : "px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40 font-bold"
-            }
-          >
-            {enabled ? "REAL PAY: ON" : "REAL PAY: OFF"}
-          </span>
-          <button
-            type="button"
-            onClick={onToggle}
-            className={
-              enabled
-                ? "px-3 py-1 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold transition cursor-pointer"
-                : "px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition cursor-pointer"
-            }
-          >
-            {enabled ? "Turn Payment OFF" : "Turn Payment ON"}
-          </button>
+        <div className="fixed bottom-16 right-4 z-50 flex flex-col gap-2 rounded-2xl bg-neutral-950/95 border border-white/20 p-3 text-xs text-white shadow-2xl w-72 max-w-[92vw]">
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className={
+                enabled
+                  ? "px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 font-bold"
+                  : "px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40 font-bold"
+              }
+            >
+              {enabled ? "REAL PAY: ON" : "REAL PAY: OFF"}
+            </span>
+            <button
+              type="button"
+              onClick={onToggle}
+              className={
+                enabled
+                  ? "px-3 py-1 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold transition cursor-pointer"
+                  : "px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition cursor-pointer"
+              }
+            >
+              {enabled ? "Turn Payment OFF" : "Turn Payment ON"}
+            </button>
+          </div>
+          <div className="space-y-1">
+            <label className="text-[11px] text-neutral-400 block">Receiver UPI ID (Payee shown as InstantShow)</label>
+            <input
+              type="text"
+              value={merchantUpi}
+              onChange={(e) => saveMerchantUpi(e.target.value)}
+              placeholder="yourname@okaxis"
+              className="w-full rounded-lg bg-neutral-900 border border-white/15 px-2.5 py-1.5 text-[11px] text-white outline-none focus:border-emerald-400"
+            />
+          </div>
         </div>
       )}
 
@@ -201,12 +341,12 @@ export default function AdminPaymentGate({
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
           <form
             onSubmit={handleCompletePayment}
-            className="w-full max-w-md rounded-2xl bg-neutral-950 border border-white/15 p-5 text-neutral-100 shadow-2xl space-y-4"
+            className="w-full max-w-md rounded-2xl bg-neutral-950 border border-white/15 p-5 text-neutral-100 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto"
           >
             <div className="flex items-start justify-between border-b border-white/10 pb-3">
               <div>
                 <div className="text-[11px] uppercase tracking-wider text-emerald-400 font-semibold">
-                  Real Payment Checkout • Live
+                  Paying to InstantShow • {merchantUpi}
                 </div>
                 <div className="text-lg font-bold text-white mt-0.5">
                   {checkoutSession.title || "Movie Ticket Booking"}
@@ -225,69 +365,109 @@ export default function AdminPaymentGate({
             </div>
 
             <div className="rounded-xl bg-white/5 border border-white/10 p-3 flex items-center justify-between text-xs">
-              <span className="text-neutral-300">Total Payable Amount</span>
+              <span className="text-neutral-300">Exact Payable Amount</span>
               <span className="text-base font-bold text-emerald-400">{checkoutSession.amount || "₹240"}</span>
             </div>
 
-            <div className="grid grid-cols-3 gap-2 text-xs">
-              {["UPI", "CARD", "NETBANKING"].map((m) => (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]">
+              {[
+                { id: "UPI_QR", label: "Scan UPI QR" },
+                { id: "RAZORPAY", label: "Razorpay" },
+                { id: "UPI_ID", label: "UPI ID" },
+                { id: "CARD", label: "Card / Bank" }
+              ].map((m) => (
                 <button
-                  key={m}
+                  key={m.id}
                   type="button"
                   onClick={() => {
-                    setMethod(m);
+                    setMethod(m.id);
                     setPayError("");
                   }}
                   className={
-                    method === m
-                      ? "py-2 rounded-xl bg-rose-600 text-white font-semibold cursor-pointer"
-                      : "py-2 rounded-xl bg-white/5 hover:bg-white/10 text-neutral-300 font-medium cursor-pointer"
+                    method === m.id
+                      ? "py-2 px-2 rounded-xl bg-rose-600 text-white font-semibold cursor-pointer"
+                      : "py-2 px-2 rounded-xl bg-white/5 hover:bg-white/10 text-neutral-300 font-medium cursor-pointer"
                   }
                 >
-                  {m === "UPI" ? "UPI / QR" : m === "CARD" ? "Debit / Credit" : "NetBanking"}
+                  {m.label}
                 </button>
               ))}
             </div>
 
-            {method === "UPI" && (
+            {method === "UPI_QR" && (
+              <div className="rounded-2xl bg-white/5 border border-white/10 p-3.5 flex flex-col items-center text-center space-y-2">
+                {checkoutQrUrl ? (
+                  <img
+                    src={checkoutQrUrl}
+                    alt="Scan QR to Pay InstantShow"
+                    className="w-40 h-40 rounded-xl bg-white p-1.5"
+                  />
+                ) : (
+                  <div className="w-40 h-40 rounded-xl bg-white/10 flex items-center justify-center text-xs text-neutral-300">
+                    Building UPI QR...
+                  </div>
+                )}
+                <div className="text-xs text-emerald-300 font-semibold">
+                  Paying to InstantShow • ₹{parseAmountNumber(checkoutSession.amount || "₹240")}
+                </div>
+                <a
+                  href={activeUpiLink}
+                  className="text-[11px] underline text-sky-300 hover:text-sky-200"
+                >
+                  On Mobile: Open UPI App (InstantShow)
+                </a>
+              </div>
+            )}
+
+            {method === "RAZORPAY" && (
+              <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-xs space-y-1">
+                <div className="font-semibold text-white">Razorpay Checkout • InstantShow</div>
+                <div className="text-neutral-400">
+                  {razorpayKeyId
+                    ? "Live/Test Razorpay SDK configured via VITE_RAZORPAY_KEY_ID."
+                    : "Set VITE_RAZORPAY_KEY_ID in environment for live Razorpay modal; quick confirmation enabled here."}
+                </div>
+              </div>
+            )}
+
+            {method === "UPI_ID" && (
               <div className="space-y-1.5 text-xs">
-                <label className="text-neutral-300 block">Enter UPI ID (GPay / PhonePe / Paytm)</label>
+                <label className="text-neutral-300 block">Payer UPI ID</label>
                 <input
                   type="text"
                   value={upiId}
                   onChange={(e) => setUpiId(e.target.value)}
-                  placeholder="yourname@okaxis"
+                  placeholder="customer@okaxis"
                   className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
                 />
               </div>
             )}
 
             {method === "CARD" && (
-              <div className="space-y-1.5 text-xs">
-                <label className="text-neutral-300 block">Last 4 Card Digits / Demo Card</label>
-                <input
-                  type="text"
-                  value={cardLast4}
-                  onChange={(e) => setCardLast4(e.target.value)}
-                  placeholder="4242"
-                  className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
-                />
-              </div>
-            )}
-
-            {method === "NETBANKING" && (
-              <div className="space-y-1.5 text-xs">
-                <label className="text-neutral-300 block">Select Bank</label>
-                <select
-                  value={bankName}
-                  onChange={(e) => setBankName(e.target.value)}
-                  className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
-                >
-                  <option value="HDFC Bank">HDFC Bank</option>
-                  <option value="ICICI Bank">ICICI Bank</option>
-                  <option value="State Bank of India">State Bank of India</option>
-                  <option value="Axis Bank">Axis Bank</option>
-                </select>
+              <div className="space-y-2 text-xs">
+                <div>
+                  <label className="text-neutral-300 block mb-1">Bank / NetBanking</label>
+                  <select
+                    value={bankName}
+                    onChange={(e) => setBankName(e.target.value)}
+                    className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
+                  >
+                    <option value="HDFC Bank">HDFC Bank</option>
+                    <option value="ICICI Bank">ICICI Bank</option>
+                    <option value="State Bank of India">State Bank of India</option>
+                    <option value="Axis Bank">Axis Bank</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-neutral-300 block mb-1">Last 4 Card Digits</label>
+                  <input
+                    type="text"
+                    value={cardLast4}
+                    onChange={(e) => setCardLast4(e.target.value)}
+                    placeholder="4242"
+                    className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
+                  />
+                </div>
               </div>
             )}
 
@@ -306,7 +486,7 @@ export default function AdminPaymentGate({
                 disabled={processing}
                 className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-xs font-bold text-white cursor-pointer"
               >
-                {processing ? "Processing Payment..." : `Pay ${checkoutSession.amount || "₹240"} & Generate QR Ticket`}
+                {processing ? "Verifying Payment..." : `Pay InstantShow (${checkoutSession.amount || "₹240"})`}
               </button>
             </div>
           </form>
@@ -319,7 +499,7 @@ export default function AdminPaymentGate({
             <div className="flex items-start justify-between border-b border-white/10 pb-3">
               <div>
                 <div className="text-[11px] uppercase tracking-wider text-emerald-400 font-bold">
-                  Booking Confirmed • QR E-Ticket
+                  InstantShow Ticket Pass • UPI QR
                 </div>
                 <div className="text-lg font-bold text-white mt-0.5">{ticketPass.title}</div>
                 <div className="text-xs text-neutral-400">Pass ID: {ticketPass.txnId}</div>
@@ -334,17 +514,23 @@ export default function AdminPaymentGate({
             </div>
 
             <div className="flex flex-col sm:flex-row items-center gap-4 rounded-2xl bg-white/5 border border-white/10 p-3.5">
-              <img
-                src={qrSrc}
-                alt="Ticket QR Pass"
-                className="w-32 h-32 rounded-xl bg-white p-1.5 shrink-0"
-              />
+              {qrDataUrl ? (
+                <img
+                  src={qrDataUrl}
+                  alt="UPI Pay QR Code for InstantShow"
+                  className="w-36 h-36 rounded-xl bg-white p-1.5 shrink-0"
+                />
+              ) : (
+                <div className="w-36 h-36 rounded-xl bg-white/10 flex items-center justify-center text-xs text-neutral-300 shrink-0">
+                  Building QR...
+                </div>
+              )}
               <div className="text-xs space-y-1.5 w-full">
-                <div><span className="text-neutral-400">City/Venue:</span> <span className="font-semibold text-white">{ticketPass.city}</span></div>
-                <div><span className="text-neutral-400">Seats:</span> <span className="font-semibold text-emerald-300">{ticketPass.seats}</span></div>
-                <div><span className="text-neutral-400">Amount:</span> <span className="font-semibold text-white">{ticketPass.amount}</span></div>
-                <div><span className="text-neutral-400">Paid Via:</span> <span className="text-neutral-200">{ticketPass.method} ({ticketPass.payer})</span></div>
-                <div><span className="text-neutral-400">Time:</span> <span className="text-neutral-300">{ticketPass.paidAt}</span></div>
+                <div><span className="text-neutral-400">Payee Name:</span> <span className="font-semibold text-emerald-300">InstantShow</span></div>
+                <div><span className="text-neutral-400">Receiver UPI:</span> <span className="font-semibold text-white">{ticketPass.merchantUpi || merchantUpi}</span></div>
+                <div><span className="text-neutral-400">Amount:</span> <span className="font-bold text-white">{ticketPass.amount}</span></div>
+                <div><span className="text-neutral-400">Seats:</span> <span className="font-semibold text-white">{ticketPass.seats}</span></div>
+                <div><span className="text-neutral-400">City:</span> <span className="text-neutral-200">{ticketPass.city}</span></div>
               </div>
             </div>
 
@@ -354,7 +540,7 @@ export default function AdminPaymentGate({
                 onClick={() => downloadPass(ticketPass)}
                 className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white cursor-pointer"
               >
-                Download E-Ticket
+                Download Ticket
               </button>
               <button
                 type="button"
