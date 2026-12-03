@@ -135,23 +135,29 @@ export default function AdminPaymentGate({
     } else if (pass.phone) {
       setDeliveryStatus(`E-Ticket message sent to ${pass.phone}`);
     } else if (pass.isAdminPass) {
-      setDeliveryStatus("Admin instant pass generated without payment.");
+      setDeliveryStatus(`Admin pass generated for ${pass.title} (${pass.seats})`);
     }
   };
 
+  // Issue ticket strictly for the currently selected movie, seats, theatre & showtime
   const issueAdminFreeTicket = () => {
     const bookingId = "ISADM" + Math.floor(1000000 + Math.random() * 9000000);
-    const titleVal = checkoutSession?.title || "InstantShow Feature Screening";
+    const titleVal = (checkoutSession && checkoutSession.title) || "Selected Movie Show";
+    const seatsVal = (checkoutSession && checkoutSession.seats) || "Selected Seats";
+    const theatreVal = (checkoutSession && checkoutSession.theatre) || "PVR Cinemas: Brookefields, Coimbatore";
+    const showtimeVal = (checkoutSession && checkoutSession.showtime) || "Today • 07:30 PM";
+    const screenVal = (checkoutSession && checkoutSession.screen) || "AUDI 01";
+
     const passObj = {
       bookingId,
       title: titleVal,
-      poster: checkoutSession?.poster || getActivePosterFromDom(),
-      format: "Tamil • 2D • Dolby Atmos",
-      theatre: checkoutSession?.theatre || "InstantShow Screening • Coimbatore",
-      screen: "AUDI 01",
-      showtime: checkoutSession?.showtime || "Today • All Shows",
-      seats: checkoutSession?.seats || "ADMIN VIP - A1, A2",
-      ticketCount: "Admin Pass",
+      poster: (checkoutSession && checkoutSession.poster) || getActivePosterFromDom(),
+      format: (checkoutSession && checkoutSession.format) || "Tamil • 2D • Dolby Atmos",
+      theatre: theatreVal,
+      screen: screenVal,
+      showtime: showtimeVal,
+      seats: seatsVal,
+      ticketCount: seatsVal,
       amount: "ADMIN PASS",
       email: (customerEmail || "admin@instantshow.in").trim(),
       phone: (customerPhone || "Admin Access").trim(),
@@ -290,9 +296,9 @@ export default function AdminPaymentGate({
 
     setProcessing(true);
     const bookingId = "IS" + Math.floor(10000000 + Math.random() * 90000000);
-    const titleVal = checkoutSession?.title || "Blockbuster Show";
-    const amountVal = checkoutSession?.amount || "₹240";
-    const posterUrl = checkoutSession?.poster || getActivePosterFromDom();
+    const titleVal = (checkoutSession && checkoutSession.title) || "Selected Movie Show";
+    const amountVal = (checkoutSession && checkoutSession.amount) || "₹240";
+    const posterUrl = (checkoutSession && checkoutSession.poster) || getActivePosterFromDom();
 
     const finalize = (ok) => {
       setProcessing(false);
@@ -304,12 +310,12 @@ export default function AdminPaymentGate({
         bookingId,
         title: titleVal,
         poster: posterUrl,
-        format: "Tamil • 2D • Dolby Atmos",
-        theatre: checkoutSession?.theatre || "PVR Cinemas: Brookefields, Coimbatore",
-        screen: "AUDI 02",
-        showtime: checkoutSession?.showtime || "Today • 07:30 PM",
-        seats: checkoutSession?.seats || "EXECUTIVE - G7, G8",
-        ticketCount: checkoutSession?.ticketCount || "2 Tickets",
+        format: (checkoutSession && checkoutSession.format) || "Tamil • 2D • Dolby Atmos",
+        theatre: (checkoutSession && checkoutSession.theatre) || "PVR Cinemas: Brookefields, Coimbatore",
+        screen: (checkoutSession && checkoutSession.screen) || "AUDI 02",
+        showtime: (checkoutSession && checkoutSession.showtime) || "Today • 07:30 PM",
+        seats: (checkoutSession && checkoutSession.seats) || "Selected Seats",
+        ticketCount: (checkoutSession && checkoutSession.seats) || "Selected Seats",
         amount: amountVal,
         email: emailTrim,
         phone: customerPhone.trim(),
@@ -391,7 +397,7 @@ export default function AdminPaymentGate({
 
       ctx.fillStyle = "#e11d48";
       ctx.font = "bold 24px sans-serif";
-      ctx.fillText(String(pass.seats || "G7, G8").slice(0, 26), cardX + 32, cardY + 396);
+      ctx.fillText(String(pass.seats || "Selected Seats").slice(0, 26), cardX + 32, cardY + 396);
 
       ctx.fillStyle = "#059669";
       ctx.font = "bold 22px sans-serif";
@@ -491,7 +497,7 @@ export default function AdminPaymentGate({
             onClick={issueAdminFreeTicket}
             className="w-full py-1.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs transition cursor-pointer"
           >
-            Admin Direct E-Ticket (No Payment)
+            Admin Pass for Selected Show
           </button>
 
           <div className="space-y-1">
@@ -526,7 +532,7 @@ export default function AdminPaymentGate({
                     onClick={issueAdminFreeTicket}
                     className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white cursor-pointer"
                   >
-                    Admin Free Pass
+                    Admin Pass (Selected)
                   </button>
                   <button
                     type="button"
@@ -565,10 +571,10 @@ export default function AdminPaymentGate({
                 </div>
                 <div>
                   <div className="text-base font-extrabold text-white leading-tight">
-                    Pay InstantShow
+                    {checkoutSession.title || "Selected Movie Show"}
                   </div>
-                  <div className="text-[11px] text-neutral-400">
-                    {checkoutSession.title || "Movie Ticket"} • {checkoutSession.seats || "Selected Seats"}
+                  <div className="text-[11px] text-rose-300 font-medium">
+                    Seats: {checkoutSession.seats || "Selected Seats"} • {checkoutSession.theatre || "Coimbatore"}
                   </div>
                 </div>
               </div>
@@ -583,7 +589,9 @@ export default function AdminPaymentGate({
 
             {isAdmin && (
               <div className="rounded-xl bg-indigo-500/15 border border-indigo-400/30 p-2.5 flex items-center justify-between gap-2 text-xs">
-                <span className="text-indigo-200 font-medium">Admin mode: Get E-Ticket without paying</span>
+                <span className="text-indigo-200 font-medium">
+                  Admin Free Pass for <strong>{checkoutSession.title || "Selected Show"}</strong> ({checkoutSession.seats || "Seats"})
+                </span>
                 <button
                   type="button"
                   onClick={issueAdminFreeTicket}
