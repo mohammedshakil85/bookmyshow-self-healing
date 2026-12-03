@@ -1485,13 +1485,13 @@ export default function App() {
   React.useEffect(() => {
     window.__IB_REAL_PAYMENT_ENABLED__ = ibRealPaymentEnabled;
     window.__IB_OPEN_CHECKOUT__ = (meta) => setIbCheckoutSession(meta || {
-      title: "Movie / Live Event Booking",
+      title: "InstantShow Feature Screening",
       city: "Coimbatore",
       seats: "Selected Seats",
       amount: "₹240"
     });
     window.__IB_SHOW_PAYMENT_LOCKED__ = () =>
-      setIbPaymentNotice("Real payment is turned OFF by Admin. Admin panel-la 'Turn Payment ON' click panna dhaan user real payment panni book panna mudiyum.");
+      setIbPaymentNotice("Payment is currently turned OFF by Admin. Please wait until Admin turns payment ON to make a transaction.");
   }, [ibRealPaymentEnabled]);
 
   React.useEffect(() => {
@@ -1501,13 +1501,16 @@ export default function App() {
       const label = (btn.innerText || btn.textContent || "").trim().toLowerCase();
       if (
         label.includes("turn payment") ||
-        label.includes("enable payment now") ||
+        label.includes("admin direct e-ticket") ||
+        label.includes("admin free pass") ||
+        label.includes("issue free pass") ||
         label.includes("sre health") ||
         label === "ok" ||
         label === "cancel" ||
         label === "done" ||
-        label.includes("download e-ticket") ||
-        label.includes("generate qr ticket")
+        label.includes("download pass") ||
+        label.includes("send email") ||
+        label.includes("whatsapp")
       ) {
         return;
       }
@@ -1524,17 +1527,21 @@ export default function App() {
 
       if (!isPaymentTrigger) return;
 
-      e.preventDefault();
-      e.stopPropagation();
+      const isAdminRoute = (() => {
+        try { return new URLSearchParams(window.location.search).get("admin") === "true"; } catch (_) { return false; }
+      })();
 
-      if (!window.__IB_REAL_PAYMENT_ENABLED__) {
+      if (!window.__IB_REAL_PAYMENT_ENABLED__ && !isAdminRoute) {
+        e.preventDefault();
+        e.stopPropagation();
         if (window.__IB_SHOW_PAYMENT_LOCKED__) window.__IB_SHOW_PAYMENT_LOCKED__();
         return;
       }
 
-      // Extract show title/amount context if visible on screen
+      e.preventDefault();
+      e.stopPropagation();
       const headingEl = document.querySelector("h1, h2, [data-testid='movie-title']");
-      const titleText = (headingEl && headingEl.textContent && headingEl.textContent.trim()) || "Movie Ticket Booking";
+      const titleText = (headingEl && headingEl.textContent && headingEl.textContent.trim()) || "InstantShow Feature Screening";
       const amountMatch = (document.body.innerText || "").match(/₹s?d+/);
       window.__IB_OPEN_CHECKOUT__ && window.__IB_OPEN_CHECKOUT__({
         title: titleText,

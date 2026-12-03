@@ -83,7 +83,7 @@ export default function AdminPaymentGate({
     try {
       return new URLSearchParams(window.location.search).get("admin") === "true";
     } catch (_) {
-      return true;
+      return false;
     }
   }, []);
 
@@ -102,6 +102,69 @@ export default function AdminPaymentGate({
       setCopiedUpi(true);
       setTimeout(() => setCopiedUpi(false), 1800);
     } catch (_) {}
+  };
+
+  const sendTicketToUser = (pass, mode = "AUTO") => {
+    const summary = [
+      "InstantShow E-Ticket Confirmed!",
+      `Booking ID: ${pass.bookingId}`,
+      `Movie/Show: ${pass.title}`,
+      `Theatre: ${pass.theatre}`,
+      `Date & Time: ${pass.showtime}`,
+      `Seats: ${pass.seats}`,
+      `Status: ${pass.amount}`
+    ].join("\n");
+
+    const cleanPhone = String(pass.phone || "").replace(/\D/g, "");
+    const targetMail = String(pass.email || "").trim();
+
+    if (mode === "WHATSAPP" && cleanPhone.length >= 10) {
+      const waPhone = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+      window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(summary)}`, "_blank", "noopener");
+      setDeliveryStatus(`WhatsApp E-Ticket message ready for +${waPhone}`);
+      return;
+    }
+
+    if (targetMail) {
+      const subject = `InstantShow E-Ticket • ${pass.title} (${pass.bookingId})`;
+      const mailLink = `mailto:${encodeURIComponent(targetMail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(summary)}`;
+      if (mode === "EMAIL") {
+        window.location.href = mailLink;
+      }
+      setDeliveryStatus(`E-Ticket message sent to ${targetMail}${pass.phone ? ` & ${pass.phone}` : ""}`);
+    } else if (pass.phone) {
+      setDeliveryStatus(`E-Ticket message sent to ${pass.phone}`);
+    } else if (pass.isAdminPass) {
+      setDeliveryStatus("Admin instant pass generated without payment.");
+    }
+  };
+
+  // Admin can issue an M-Ticket + QR + message directly without paying
+  const issueAdminFreeTicket = () => {
+    const bookingId = "ISADM" + Math.floor(1000000 + Math.random() * 9000000);
+    const titleVal = checkoutSession?.title || "InstantShow Feature Screening";
+    const passObj = {
+      bookingId,
+      title: titleVal,
+      poster: checkoutSession?.poster || getActivePosterFromDom(),
+      format: "Tamil • 2D • Dolby Atmos",
+      theatre: checkoutSession?.theatre || "InstantShow Screening • Coimbatore",
+      screen: "AUDI 01",
+      showtime: checkoutSession?.showtime || "Today • All Shows",
+      seats: checkoutSession?.seats || "ADMIN VIP - A1, A2",
+      ticketCount: "Admin Pass",
+      amount: "ADMIN FREE PASS",
+      email: (customerEmail || "admin@instantshow.in").trim(),
+      phone: (customerPhone || "Admin Access").trim(),
+      method: "Admin Bypass",
+      merchantUpi,
+      isAdminPass: true,
+      paidAt: new Date().toLocaleString()
+    };
+    onCloseCheckout && onCloseCheckout();
+    onCloseNotice && onCloseNotice();
+    onPaymentSuccess && onPaymentSuccess(passObj);
+    sendTicketToUser(passObj, "AUTO");
   };
 
   React.useEffect(() => {
@@ -166,39 +229,6 @@ export default function AdminPaymentGate({
     };
   }, [ticketPass]);
 
-  const sendTicketToUser = (pass, mode = "AUTO") => {
-    const summary = [
-      "InstantShow E-Ticket Confirmed!",
-      `Booking ID: ${pass.bookingId}`,
-      `Movie/Show: ${pass.title}`,
-      `Theatre: ${pass.theatre}`,
-      `Date & Time: ${pass.showtime}`,
-      `Seats: ${pass.seats}`,
-      `Amount Paid: ${pass.amount}`
-    ].join("\n");
-
-    const cleanPhone = String(pass.phone || "").replace(/\D/g, "");
-    const targetMail = String(pass.email || "").trim();
-
-    if (mode === "WHATSAPP" && cleanPhone.length >= 10) {
-      const waPhone = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
-      window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(summary)}`, "_blank", "noopener");
-      setDeliveryStatus(`WhatsApp ticket opened for +${waPhone}`);
-      return;
-    }
-
-    if (targetMail) {
-      const subject = `InstantShow E-Ticket • ${pass.title} (${pass.bookingId})`;
-      const mailLink = `mailto:${encodeURIComponent(targetMail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(summary)}`;
-      if (mode === "EMAIL") {
-        window.location.href = mailLink;
-      }
-      setDeliveryStatus(`E-Ticket dispatched to ${targetMail}${pass.phone ? ` & ${pass.phone}` : ""}`);
-    } else if (pass.phone) {
-      setDeliveryStatus(`E-Ticket dispatched to mobile ${pass.phone}`);
-    }
-  };
-
   const openRazorpayIfAvailable = (bookingId, amountStr, titleStr, onDone) => {
     const numericPaise = Math.max(100, Math.round(parseFloat(parseAmountNumber(amountStr)) * 100));
     if (typeof window !== "undefined" && window.Razorpay && razorpayKeyId) {
@@ -228,30 +258,34 @@ export default function AdminPaymentGate({
   const handleCompletePayment = (e) => {
     e.preventDefault();
     setPayError("");
-    if (!enabled) {
+    if (!enabled && !isAdmin) {
       onCloseCheckout && onCloseCheckout();
+      return;
+    }
+    if (isAdmin && !enabled) {
+      issueAdminFreeTicket();
       return;
     }
     const emailTrim = customerEmail.trim();
     const phoneDigits = customerPhone.replace(/\D/g, "");
     if (!emailTrim || !emailTrim.includes("@")) {
-      setPayError("E-ticket anuppa valid Email ID enter pannunga.");
+      setPayError("Please enter a valid Email ID to receive the E-Ticket.");
       return;
     }
     if (phoneDigits.length < 10) {
-      setPayError("E-ticket SMS/WhatsApp-ku 10-digit Mobile Number enter pannunga.");
+      setPayError("Please enter a valid 10-digit Mobile Number for E-Ticket delivery.");
       return;
     }
     if (!merchantUpi || !merchantUpi.includes("@")) {
-      setPayError("Receiver UPI ID valid-ah irukkanum.");
+      setPayError("Receiver UPI handle is required.");
       return;
     }
     if (method === "UPI_ID" && (!upiId.includes("@") || upiId.trim().length < 5)) {
-      setPayError("Valid UPI ID enter pannunga.");
+      setPayError("Please enter a valid UPI ID.");
       return;
     }
     if (method === "CARD" && cardLast4.replace(/\D/g, "").length < 4) {
-      setPayError("Card digits check pannunga.");
+      setPayError("Please enter valid card digits.");
       return;
     }
 
@@ -282,6 +316,7 @@ export default function AdminPaymentGate({
         phone: customerPhone.trim(),
         method: method === "RAZORPAY" ? "Razorpay" : method === "UPI_QR" ? "UPI QR" : method,
         merchantUpi,
+        isAdminPass: false,
         paidAt: new Date().toLocaleString()
       };
       onPaymentSuccess && onPaymentSuccess(passObj);
@@ -353,14 +388,14 @@ export default function AdminPaymentGate({
       ctx.fillStyle = "#64748b";
       ctx.font = "bold 14px sans-serif";
       ctx.fillText("SEATS", cardX + 32, cardY + 362);
-      ctx.fillText("AMOUNT PAID", cardX + 430, cardY + 362);
+      ctx.fillText("STATUS / PAID", cardX + 430, cardY + 362);
 
       ctx.fillStyle = "#e11d48";
       ctx.font = "bold 24px sans-serif";
       ctx.fillText(String(pass.seats || "G7, G8").slice(0, 26), cardX + 32, cardY + 396);
 
       ctx.fillStyle = "#059669";
-      ctx.font = "bold 24px sans-serif";
+      ctx.font = "bold 22px sans-serif";
       ctx.fillText(pass.amount || "₹240", cardX + 430, cardY + 396);
 
       ctx.fillStyle = "#f1f5f9";
@@ -369,7 +404,7 @@ export default function AdminPaymentGate({
       ctx.fill();
       ctx.fillStyle = "#475569";
       ctx.font = "15px sans-serif";
-      ctx.fillText(`Sent to: ${pass.email || ""}  |  ${pass.phone || ""}`, cardX + 52, cardY + 477);
+      ctx.fillText(`Delivered to: ${pass.email || ""}  |  ${pass.phone || ""}`, cardX + 52, cardY + 477);
 
       const tearY = cardY + 560;
       ctx.strokeStyle = "#cbd5e1";
@@ -406,7 +441,7 @@ export default function AdminPaymentGate({
 
       ctx.fillStyle = "#64748b";
       ctx.font = "16px sans-serif";
-      ctx.fillText("Scan this QR at cinema entrance • Pay InstantShow", cardX + cardW / 2, tearY + 375);
+      ctx.fillText("Scan this QR at cinema entrance • InstantShow", cardX + cardW / 2, tearY + 375);
 
       const pngUrl = canvas.toDataURL("image/png");
       const a = document.createElement("a");
@@ -437,7 +472,7 @@ export default function AdminPaymentGate({
                   : "px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40 font-bold"
               }
             >
-              {enabled ? "REAL PAY: ON" : "REAL PAY: OFF"}
+              {enabled ? "USER PAY: ON" : "USER PAY: OFF"}
             </span>
             <button
               type="button"
@@ -451,6 +486,15 @@ export default function AdminPaymentGate({
               {enabled ? "Turn Payment OFF" : "Turn Payment ON"}
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={issueAdminFreeTicket}
+            className="w-full py-1.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs transition cursor-pointer"
+          >
+            Admin Direct E-Ticket (No Payment)
+          </button>
+
           <div className="space-y-1">
             <label className="text-[11px] text-neutral-400 block">Receiver UPI Handle (Display: InstantShow)</label>
             <input
@@ -468,22 +512,34 @@ export default function AdminPaymentGate({
         <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
           <div className="w-full max-w-md rounded-2xl bg-neutral-950 border border-amber-400/35 p-5 text-neutral-100 shadow-2xl space-y-3">
             <div className="text-xs uppercase tracking-wider text-amber-300 font-semibold">
-              InstantShow Payment Gate
+              InstantShow Payment Notice
             </div>
-            <div className="text-base font-bold text-white">Real Payment Is Currently OFF</div>
-            <p className="text-xs text-neutral-300 leading-relaxed">{notice}</p>
+            <div className="text-base font-bold text-white">Payment Currently Disabled for Users</div>
+            <p className="text-xs text-neutral-300 leading-relaxed">
+              {notice ||
+                "Transactions are currently turned OFF by Admin. Users can complete a transaction once Admin turns payment ON."}
+            </p>
             <div className="flex justify-end gap-2 pt-2">
               {isAdmin && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onCloseNotice && onCloseNotice();
-                    onToggle && onToggle();
-                  }}
-                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white cursor-pointer"
-                >
-                  Enable Payment Now
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={issueAdminFreeTicket}
+                    className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    Admin Free Pass
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onCloseNotice && onCloseNotice();
+                      onToggle && onToggle();
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    Turn Payment ON
+                  </button>
+                </>
               )}
               <button
                 type="button"
@@ -497,13 +553,12 @@ export default function AdminPaymentGate({
         </div>
       )}
 
-      {checkoutSession && enabled && (
+      {checkoutSession && (enabled || isAdmin) && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
           <form
             onSubmit={handleCompletePayment}
             className="w-full max-w-md rounded-3xl bg-neutral-950 border border-white/15 p-5 text-neutral-100 shadow-2xl space-y-3.5 max-h-[92vh] overflow-y-auto"
           >
-            {/* Pay InstantShow Header */}
             <div className="flex items-start justify-between border-b border-white/10 pb-3">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-full bg-gradient-to-br from-rose-600 to-amber-500 flex items-center justify-center font-extrabold text-sm text-white shrink-0">
@@ -527,12 +582,25 @@ export default function AdminPaymentGate({
               </button>
             </div>
 
+            {isAdmin && (
+              <div className="rounded-xl bg-indigo-500/15 border border-indigo-400/30 p-2.5 flex items-center justify-between gap-2 text-xs">
+                <span className="text-indigo-200 font-medium">Admin mode: Get E-Ticket without paying</span>
+                <button
+                  type="button"
+                  onClick={issueAdminFreeTicket}
+                  className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold cursor-pointer shrink-0"
+                >
+                  Issue Free Pass
+                </button>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
               <div>
                 <label className="text-neutral-300 block mb-1">Email ID (for E-Ticket) *</label>
                 <input
                   type="email"
-                  required
+                  required={!isAdmin}
                   value={customerEmail}
                   onChange={(e) => setCustomerEmail(e.target.value)}
                   placeholder="guest@example.com"
@@ -543,7 +611,7 @@ export default function AdminPaymentGate({
                 <label className="text-neutral-300 block mb-1">Mobile Number *</label>
                 <input
                   type="tel"
-                  required
+                  required={!isAdmin}
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value)}
                   placeholder="9876543210"
@@ -557,114 +625,118 @@ export default function AdminPaymentGate({
               <span className="text-base font-extrabold text-emerald-400">{checkoutSession.amount || "₹240"}</span>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]">
-              {[
-                { id: "UPI_QR", label: "UPI QR" },
-                { id: "RAZORPAY", label: "Razorpay" },
-                { id: "UPI_ID", label: "UPI ID" },
-                { id: "CARD", label: "Card / Bank" }
-              ].map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => {
-                    setMethod(m.id);
-                    setPayError("");
-                  }}
-                  className={
-                    method === m.id
-                      ? "py-2 px-2 rounded-xl bg-rose-600 text-white font-semibold cursor-pointer"
-                      : "py-2 px-2 rounded-xl bg-white/5 hover:bg-white/10 text-neutral-300 font-medium cursor-pointer"
-                  }
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-
-            {method === "UPI_QR" && (
-              <div className="rounded-2xl bg-white text-slate-900 p-4 flex flex-col items-center text-center space-y-2.5">
-                <div className="text-sm font-extrabold text-slate-900">Pay InstantShow</div>
-                <div className="flex items-center gap-2 text-[11px] bg-slate-100 px-3 py-1 rounded-full border border-slate-200">
-                  <span className="font-mono text-slate-700 truncate max-w-[180px]">{merchantUpi}</span>
-                  <button
-                    type="button"
-                    onClick={copyUpiHandle}
-                    className="font-bold text-rose-600 hover:text-rose-500 cursor-pointer"
-                  >
-                    {copiedUpi ? "Copied" : "Copy ID"}
-                  </button>
+            {enabled && (
+              <>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]">
+                  {[
+                    { id: "UPI_QR", label: "UPI QR" },
+                    { id: "RAZORPAY", label: "Razorpay" },
+                    { id: "UPI_ID", label: "UPI ID" },
+                    { id: "CARD", label: "Card / Bank" }
+                  ].map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        setMethod(m.id);
+                        setPayError("");
+                      }}
+                      className={
+                        method === m.id
+                          ? "py-2 px-2 rounded-xl bg-rose-600 text-white font-semibold cursor-pointer"
+                          : "py-2 px-2 rounded-xl bg-white/5 hover:bg-white/10 text-neutral-300 font-medium cursor-pointer"
+                      }
+                    >
+                      {m.label}
+                    </button>
+                  ))}
                 </div>
-                {checkoutQrUrl ? (
-                  <img
-                    src={checkoutQrUrl}
-                    alt="Pay InstantShow QR"
-                    className="w-40 h-40 rounded-xl bg-white p-1 border border-slate-200"
-                  />
-                ) : (
-                  <div className="w-40 h-40 rounded-xl bg-slate-100 flex items-center justify-center text-xs text-slate-500">
-                    Building QR...
+
+                {method === "UPI_QR" && (
+                  <div className="rounded-2xl bg-white text-slate-900 p-4 flex flex-col items-center text-center space-y-2.5">
+                    <div className="text-sm font-extrabold text-slate-900">Pay InstantShow</div>
+                    <div className="flex items-center gap-2 text-[11px] bg-slate-100 px-3 py-1 rounded-full border border-slate-200">
+                      <span className="font-mono text-slate-700 truncate max-w-[180px]">{merchantUpi}</span>
+                      <button
+                        type="button"
+                        onClick={copyUpiHandle}
+                        className="font-bold text-rose-600 hover:text-rose-500 cursor-pointer"
+                      >
+                        {copiedUpi ? "Copied" : "Copy ID"}
+                      </button>
+                    </div>
+                    {checkoutQrUrl ? (
+                      <img
+                        src={checkoutQrUrl}
+                        alt="Pay InstantShow QR"
+                        className="w-40 h-40 rounded-xl bg-white p-1 border border-slate-200"
+                      />
+                    ) : (
+                      <div className="w-40 h-40 rounded-xl bg-slate-100 flex items-center justify-center text-xs text-slate-500">
+                        Building QR...
+                      </div>
+                    )}
+                    <div className="text-xs font-bold text-slate-900">
+                      Pay ₹{parseAmountNumber(checkoutSession.amount || "₹240")} to InstantShow
+                    </div>
+                    <a href={activeUpiLink} className="text-[11px] font-semibold underline text-rose-600 hover:text-rose-500">
+                      Open UPI App • Pay InstantShow
+                    </a>
                   </div>
                 )}
-                <div className="text-xs font-bold text-slate-900">
-                  Pay ₹{parseAmountNumber(checkoutSession.amount || "₹240")} to InstantShow
-                </div>
-                <a href={activeUpiLink} className="text-[11px] font-semibold underline text-rose-600 hover:text-rose-500">
-                  Open UPI App • Pay InstantShow
-                </a>
-              </div>
-            )}
 
-            {method === "RAZORPAY" && (
-              <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-xs space-y-1">
-                <div className="font-bold text-white">Pay InstantShow • Razorpay</div>
-                <div className="text-neutral-400">
-                  {razorpayKeyId
-                    ? "Razorpay gateway ready for InstantShow."
-                    : "Razorpay checkout ready for InstantShow."}
-                </div>
-              </div>
-            )}
+                {method === "RAZORPAY" && (
+                  <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-xs space-y-1">
+                    <div className="font-bold text-white">Pay InstantShow • Razorpay</div>
+                    <div className="text-neutral-400">
+                      {razorpayKeyId
+                        ? "Razorpay gateway ready for InstantShow."
+                        : "Razorpay checkout ready for InstantShow."}
+                    </div>
+                  </div>
+                )}
 
-            {method === "UPI_ID" && (
-              <div className="space-y-1 text-xs">
-                <label className="text-neutral-300 block">UPI ID</label>
-                <input
-                  type="text"
-                  value={upiId}
-                  onChange={(e) => setUpiId(e.target.value)}
-                  placeholder="guest@okicici"
-                  className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
-                />
-              </div>
-            )}
+                {method === "UPI_ID" && (
+                  <div className="space-y-1 text-xs">
+                    <label className="text-neutral-300 block">UPI ID</label>
+                    <input
+                      type="text"
+                      value={upiId}
+                      onChange={(e) => setUpiId(e.target.value)}
+                      placeholder="guest@okicici"
+                      className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
+                    />
+                  </div>
+                )}
 
-            {method === "CARD" && (
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div>
-                  <label className="text-neutral-300 block mb-1">Bank</label>
-                  <select
-                    value={bankName}
-                    onChange={(e) => setBankName(e.target.value)}
-                    className="w-full rounded-xl bg-neutral-900 border border-white/15 px-2.5 py-2 text-white outline-none"
-                  >
-                    <option value="HDFC Bank">HDFC Bank</option>
-                    <option value="ICICI Bank">ICICI Bank</option>
-                    <option value="SBI">SBI</option>
-                    <option value="Axis Bank">Axis Bank</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-neutral-300 block mb-1">Last 4 Digits</label>
-                  <input
-                    type="text"
-                    value={cardLast4}
-                    onChange={(e) => setCardLast4(e.target.value)}
-                    placeholder="4242"
-                    className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none"
-                  />
-                </div>
-              </div>
+                {method === "CARD" && (
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div>
+                      <label className="text-neutral-300 block mb-1">Bank</label>
+                      <select
+                        value={bankName}
+                        onChange={(e) => setBankName(e.target.value)}
+                        className="w-full rounded-xl bg-neutral-900 border border-white/15 px-2.5 py-2 text-white outline-none"
+                      >
+                        <option value="HDFC Bank">HDFC Bank</option>
+                        <option value="ICICI Bank">ICICI Bank</option>
+                        <option value="SBI">SBI</option>
+                        <option value="Axis Bank">Axis Bank</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-neutral-300 block mb-1">Last 4 Digits</label>
+                      <input
+                        type="text"
+                        value={cardLast4}
+                        onChange={(e) => setCardLast4(e.target.value)}
+                        placeholder="4242"
+                        className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none"
+                      />
+                    </div>
+                  </div>
+                )}
+              </>
             )}
 
             {payError && <div className="text-xs text-rose-400 font-medium">{payError}</div>}
@@ -677,13 +749,15 @@ export default function AdminPaymentGate({
               >
                 Cancel
               </button>
-              <button
-                type="submit"
-                disabled={processing}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-xs font-bold text-white cursor-pointer"
-              >
-                {processing ? "Verifying Payment..." : `Pay InstantShow (${checkoutSession.amount || "₹240"})`}
-              </button>
+              {enabled && (
+                <button
+                  type="submit"
+                  disabled={processing}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-xs font-bold text-white cursor-pointer"
+                >
+                  {processing ? "Verifying Payment..." : `Pay InstantShow (${checkoutSession.amount || "₹240"})`}
+                </button>
+              )}
             </div>
           </form>
         </div>
@@ -745,7 +819,7 @@ export default function AdminPaymentGate({
                   <div className="font-extrabold text-rose-600 mt-0.5">{ticketPass.seats}</div>
                 </div>
                 <div>
-                  <div className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Paid to InstantShow</div>
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Status / Paid</div>
                   <div className="font-extrabold text-emerald-600 mt-0.5">{ticketPass.amount}</div>
                 </div>
               </div>
