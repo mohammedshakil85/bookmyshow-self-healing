@@ -66,6 +66,7 @@ export default function AdminPaymentGate({
     }
   });
 
+  const [copiedUpi, setCopiedUpi] = React.useState(false);
   const [customerEmail, setCustomerEmail] = React.useState("");
   const [customerPhone, setCustomerPhone] = React.useState("");
   const [method, setMethod] = React.useState("UPI_QR");
@@ -93,6 +94,16 @@ export default function AdminPaymentGate({
     } catch (_) {}
   };
 
+  const copyUpiHandle = () => {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(merchantUpi);
+      }
+      setCopiedUpi(true);
+      setTimeout(() => setCopiedUpi(false), 1800);
+    } catch (_) {}
+  };
+
   React.useEffect(() => {
     let active = true;
     if (!checkoutSession || !enabled) {
@@ -109,7 +120,7 @@ export default function AdminPaymentGate({
     QRCode.toDataURL(upiLink, {
       errorCorrectionLevel: "M",
       margin: 2,
-      width: 210,
+      width: 220,
       color: { dark: "#111827", light: "#FFFFFF" }
     })
       .then((url) => {
@@ -395,7 +406,7 @@ export default function AdminPaymentGate({
 
       ctx.fillStyle = "#64748b";
       ctx.font = "16px sans-serif";
-      ctx.fillText("Scan this QR at cinema entrance • Paid to InstantShow", cardX + cardW / 2, tearY + 375);
+      ctx.fillText("Scan this QR at cinema entrance • Pay InstantShow", cardX + cardW / 2, tearY + 375);
 
       const pngUrl = canvas.toDataURL("image/png");
       const a = document.createElement("a");
@@ -441,7 +452,7 @@ export default function AdminPaymentGate({
             </button>
           </div>
           <div className="space-y-1">
-            <label className="text-[11px] text-neutral-400 block">Receiver UPI ID (Payee shown as InstantShow)</label>
+            <label className="text-[11px] text-neutral-400 block">Receiver UPI Handle (Display: InstantShow)</label>
             <input
               type="text"
               value={merchantUpi}
@@ -457,7 +468,7 @@ export default function AdminPaymentGate({
         <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
           <div className="w-full max-w-md rounded-2xl bg-neutral-950 border border-amber-400/35 p-5 text-neutral-100 shadow-2xl space-y-3">
             <div className="text-xs uppercase tracking-wider text-amber-300 font-semibold">
-              Admin Payment Gate Locked
+              InstantShow Payment Gate
             </div>
             <div className="text-base font-bold text-white">Real Payment Is Currently OFF</div>
             <p className="text-xs text-neutral-300 leading-relaxed">{notice}</p>
@@ -490,18 +501,21 @@ export default function AdminPaymentGate({
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
           <form
             onSubmit={handleCompletePayment}
-            className="w-full max-w-md rounded-2xl bg-neutral-950 border border-white/15 p-5 text-neutral-100 shadow-2xl space-y-3.5 max-h-[92vh] overflow-y-auto"
+            className="w-full max-w-md rounded-3xl bg-neutral-950 border border-white/15 p-5 text-neutral-100 shadow-2xl space-y-3.5 max-h-[92vh] overflow-y-auto"
           >
+            {/* Pay InstantShow Header */}
             <div className="flex items-start justify-between border-b border-white/10 pb-3">
-              <div>
-                <div className="text-[11px] uppercase tracking-wider text-rose-400 font-bold">
-                  InstantShow Checkout • Pay to InstantShow
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-rose-600 to-amber-500 flex items-center justify-center font-extrabold text-sm text-white shrink-0">
+                  IS
                 </div>
-                <div className="text-lg font-bold text-white mt-0.5">
-                  {checkoutSession.title || "Movie Ticket Booking"}
-                </div>
-                <div className="text-xs text-neutral-400 mt-0.5">
-                  {checkoutSession.city || "Coimbatore"} • {checkoutSession.seats || "Selected Seats"}
+                <div>
+                  <div className="text-base font-extrabold text-white leading-tight">
+                    Pay InstantShow
+                  </div>
+                  <div className="text-[11px] text-neutral-400">
+                    {checkoutSession.title || "Movie Ticket"} • {checkoutSession.seats || "Selected Seats"}
+                  </div>
                 </div>
               </div>
               <button
@@ -538,14 +552,14 @@ export default function AdminPaymentGate({
               </div>
             </div>
 
-            <div className="rounded-xl bg-white/5 border border-white/10 p-3 flex items-center justify-between text-xs">
-              <span className="text-neutral-300">Payable Amount (to InstantShow)</span>
-              <span className="text-base font-bold text-emerald-400">{checkoutSession.amount || "₹240"}</span>
+            <div className="rounded-2xl bg-white/5 border border-white/10 px-3.5 py-2.5 flex items-center justify-between text-xs">
+              <span className="text-neutral-300 font-medium">Amount to InstantShow</span>
+              <span className="text-base font-extrabold text-emerald-400">{checkoutSession.amount || "₹240"}</span>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]">
               {[
-                { id: "UPI_QR", label: "Scan UPI QR" },
+                { id: "UPI_QR", label: "UPI QR" },
                 { id: "RAZORPAY", label: "Razorpay" },
                 { id: "UPI_ID", label: "UPI ID" },
                 { id: "CARD", label: "Card / Bank" }
@@ -569,34 +583,45 @@ export default function AdminPaymentGate({
             </div>
 
             {method === "UPI_QR" && (
-              <div className="rounded-2xl bg-white/5 border border-white/10 p-3 flex flex-col items-center text-center space-y-1.5">
+              <div className="rounded-2xl bg-white text-slate-900 p-4 flex flex-col items-center text-center space-y-2.5">
+                <div className="text-sm font-extrabold text-slate-900">Pay InstantShow</div>
+                <div className="flex items-center gap-2 text-[11px] bg-slate-100 px-3 py-1 rounded-full border border-slate-200">
+                  <span className="font-mono text-slate-700 truncate max-w-[180px]">{merchantUpi}</span>
+                  <button
+                    type="button"
+                    onClick={copyUpiHandle}
+                    className="font-bold text-rose-600 hover:text-rose-500 cursor-pointer"
+                  >
+                    {copiedUpi ? "Copied" : "Copy ID"}
+                  </button>
+                </div>
                 {checkoutQrUrl ? (
                   <img
                     src={checkoutQrUrl}
-                    alt="Scan QR to Pay InstantShow"
-                    className="w-36 h-36 rounded-xl bg-white p-1.5"
+                    alt="Pay InstantShow QR"
+                    className="w-40 h-40 rounded-xl bg-white p-1 border border-slate-200"
                   />
                 ) : (
-                  <div className="w-36 h-36 rounded-xl bg-white/10 flex items-center justify-center text-xs text-neutral-300">
-                    Building UPI QR...
+                  <div className="w-40 h-40 rounded-xl bg-slate-100 flex items-center justify-center text-xs text-slate-500">
+                    Building QR...
                   </div>
                 )}
-                <div className="text-xs text-emerald-300 font-semibold">
-                  Paying to InstantShow • ₹{parseAmountNumber(checkoutSession.amount || "₹240")}
+                <div className="text-xs font-bold text-slate-900">
+                  Pay ₹{parseAmountNumber(checkoutSession.amount || "₹240")} to InstantShow
                 </div>
-                <a href={activeUpiLink} className="text-[11px] underline text-sky-300 hover:text-sky-200">
-                  On Mobile: Open UPI App (InstantShow)
+                <a href={activeUpiLink} className="text-[11px] font-semibold underline text-rose-600 hover:text-rose-500">
+                  Open UPI App • Pay InstantShow
                 </a>
               </div>
             )}
 
             {method === "RAZORPAY" && (
               <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-xs space-y-1">
-                <div className="font-semibold text-white">Razorpay Checkout • InstantShow</div>
+                <div className="font-bold text-white">Pay InstantShow • Razorpay</div>
                 <div className="text-neutral-400">
                   {razorpayKeyId
-                    ? "Live Razorpay gateway ready."
-                    : "Razorpay instant checkout ready for InstantShow."}
+                    ? "Razorpay gateway ready for InstantShow."
+                    : "Razorpay checkout ready for InstantShow."}
                 </div>
               </div>
             )}
@@ -657,7 +682,7 @@ export default function AdminPaymentGate({
                 disabled={processing}
                 className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-xs font-bold text-white cursor-pointer"
               >
-                {processing ? "Verifying Payment..." : `Pay ${checkoutSession.amount || "₹240"} Now`}
+                {processing ? "Verifying Payment..." : `Pay InstantShow (${checkoutSession.amount || "₹240"})`}
               </button>
             </div>
           </form>
@@ -720,7 +745,7 @@ export default function AdminPaymentGate({
                   <div className="font-extrabold text-rose-600 mt-0.5">{ticketPass.seats}</div>
                 </div>
                 <div>
-                  <div className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Amount Paid</div>
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Paid to InstantShow</div>
                   <div className="font-extrabold text-emerald-600 mt-0.5">{ticketPass.amount}</div>
                 </div>
               </div>
@@ -741,7 +766,7 @@ export default function AdminPaymentGate({
               {entryQrUrl && (
                 <img
                   src={entryQrUrl}
-                  alt="Cinema Entry QR"
+                  alt="InstantShow Entry QR"
                   className="w-36 h-36 rounded-2xl bg-white p-2 border border-slate-200 shadow-sm"
                 />
               )}
