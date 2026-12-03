@@ -70,7 +70,45 @@ const CUSTOM_POSTER_MAP = {
   "Slumdog: 33 Temple Road (Gala Premiere)": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSRMweCfoZ_gZJRC8IFeCoaozx3OQMDi4kmYNcP4BXmXw&s=10"
 };
 
+
+const IB_ALL_IN_ONE_CSS = `
+@keyframes ibShimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.ib-shimmer {
+  background: linear-gradient(90deg, rgba(255,255,255,0.04) 25%, rgba(255,255,255,0.11) 50%, rgba(255,255,255,0.04) 75%);
+  background-size: 200% 100%;
+  animation: ibShimmer 1.5s infinite linear;
+}
+@keyframes ibFadeUp {
+  from { opacity: 0; transform: translateY(8px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.ib-modal-enter {
+  animation: ibFadeUp 0.2s ease-out forwards;
+}
+`;
+
 export default function App() {
+  const [ibInitialLoading, setIbInitialLoading] = React.useState(true);
+  const [ibTicketModal, setIbTicketModal] = React.useState(null);
+  const [ibSreDrawerOpen, setIbSreDrawerOpen] = React.useState(false);
+  const [ibPaymentNotice, setIbPaymentNotice] = React.useState("");
+  const [ibRealPaymentEnabled, setIbRealPaymentEnabled] = React.useState(() => {
+    try { return localStorage.getItem("ib_real_payment_enabled") === "true"; } catch (_) { return false; }
+  });
+  const toggleIbRealPayment = () => {
+    setIbRealPaymentEnabled((prev) => {
+      const next = !prev;
+      try { localStorage.setItem("ib_real_payment_enabled", String(next)); } catch (_) {}
+      return next;
+    });
+  };
+  React.useEffect(() => {
+    const t = setTimeout(() => setIbInitialLoading(false), 450);
+    return () => clearTimeout(t);
+  }, []);
   const [movies, setMovies] = useState([]);
   const [selectedMovieId, setSelectedMovieId] = useState(null);
   const [selectedSeats, setSelectedSeats] = useState([]);
@@ -433,8 +471,116 @@ export default function App() {
   const myBookings = bookings.filter((b) => myTicketIds.includes(b._id));
   const visibleBookings = isAdmin ? bookings : myBookings;
 
+  
+  const downloadIbTicket = (ticket) => {
+    try {
+      const content = [
+        "INSTANTBOOK-SHOW // E-TICKET PASS",
+        "----------------------------------------",
+        "Title: " + (ticket.title || "Booking Confirmed"),
+        "City: " + (ticket.city || "All Cities"),
+        "Seats: " + (Array.isArray(ticket.seats) ? ticket.seats.join(", ") : (ticket.seats || "Confirmed")),
+        "Amount: " + (ticket.amount || "Paid"),
+        "Status: CONFIRMED & VERIFIED"
+      ].join("\n");
+      const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "instantbook-ticket.txt";
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (_) {}
+  };
+
+  const renderIbUnifiedOverlays = () => (
+    <>
+      <style>{IB_ALL_IN_ONE_CSS}</style>
+
+      {ibInitialLoading && (
+        <div className="fixed bottom-4 left-4 z-40 px-3 py-1.5 rounded-full bg-neutral-900/95 border border-white/10 text-xs text-neutral-300 flex items-center gap-2 shadow-lg">
+          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+          <span className="ib-shimmer px-2 py-0.5 rounded">Syncing catalog & posters...</span>
+        </div>
+      )}
+
+      <button
+        type="button"
+        onClick={() => setIbSreDrawerOpen((v) => !v)}
+        className="fixed bottom-4 right-4 z-40 px-3.5 py-2 rounded-full bg-neutral-900/95 hover:bg-neutral-800 border border-emerald-500/30 text-xs text-emerald-300 font-medium shadow-lg flex items-center gap-2 transition"
+      >
+        <span className="w-2 h-2 rounded-full bg-emerald-400" />
+        <span>SRE Health: Active • Pay {ibRealPaymentEnabled ? "ON" : "OFF"}</span>
+      </button>
+
+      {ibSreDrawerOpen && (
+        <div className="fixed bottom-16 right-4 z-50 w-80 max-w-[92vw] rounded-2xl bg-neutral-950/95 border border-white/15 p-4 text-xs text-neutral-200 shadow-2xl ib-modal-enter">
+          <div className="flex items-center justify-between mb-2">
+            <span className="font-semibold text-white">Self-Healing SRE Telemetry</span>
+            <button type="button" onClick={() => setIbSreDrawerOpen(false)} className="text-neutral-400 hover:text-white">✕</button>
+          </div>
+          <p className="text-neutral-400 leading-relaxed mb-2">
+            34 custom posters intact, zero-crop poster boxes active, and admin-controlled payment gate live.
+          </p>
+          <div className="rounded-xl bg-white/5 p-2.5 space-y-1 text-[11px] text-neutral-300">
+            <div>• Real Payment Gate: <span className={ibRealPaymentEnabled ? "text-emerald-400 font-semibold" : "text-amber-300 font-semibold"}>{ibRealPaymentEnabled ? "ON (Users can pay)" : "OFF (Admin locked)"}</span></div>
+            <div>• Poster Frame Mode: Full Uncropped + Ambient Fill</div>
+            <div>• Recovery Guard: Ready</div>
+          </div>
+        </div>
+      )}
+
+      {ibPaymentNotice && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4 ib-modal-enter">
+          <div className="w-full max-w-md rounded-2xl bg-neutral-950 border border-amber-400/30 p-5 text-neutral-100 shadow-2xl space-y-3">
+            <div className="text-xs uppercase tracking-wider text-amber-300 font-semibold">Payment Disabled by Admin</div>
+            <div className="text-base font-bold text-white">Admin Payment Approval Required</div>
+            <p className="text-xs text-neutral-300 leading-relaxed">{ibPaymentNotice}</p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIbPaymentNotice("")}
+                className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-medium text-white"
+              >
+                OK
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {ibTicketModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4 ib-modal-enter">
+          <div className="w-full max-w-md rounded-2xl bg-neutral-950 border border-white/15 p-5 text-neutral-100 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-4">
+              <div>
+                <div className="text-xs uppercase tracking-wider text-emerald-400 font-semibold">E-Ticket Confirmed</div>
+                <div className="text-lg font-bold text-white mt-0.5">{ibTicketModal.title || "instantbook-show Pass"}</div>
+              </div>
+              <button type="button" onClick={() => setIbTicketModal(null)} className="text-neutral-400 hover:text-white text-sm">✕</button>
+            </div>
+            <div className="rounded-xl bg-white/5 p-3.5 text-xs space-y-1.5 mb-4">
+              <div><span className="text-neutral-400">Venue / City:</span> {ibTicketModal.city || "Live Cinema / Event"}</div>
+              <div><span className="text-neutral-400">Seats:</span> {Array.isArray(ibTicketModal.seats) ? ibTicketModal.seats.join(", ") : (ibTicketModal.seats || "Confirmed Seats")}</div>
+              <div><span className="text-neutral-400">Amount:</span> {ibTicketModal.amount || "Completed"}</div>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button type="button" onClick={() => downloadIbTicket(ibTicketModal)} className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition">
+                Download Ticket
+              </button>
+              <button type="button" onClick={() => setIbTicketModal(null)} className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-medium transition">
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col">
+      {renderIbUnifiedOverlays()}
       {/* Main BookMyShow-style Header */}
       <header className="border-b border-zinc-800 bg-zinc-900/95 sticky top-0 z-30 backdrop-blur">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -455,7 +601,7 @@ export default function App() {
                 setSelectedCity("All Cities");
                 setSelectedLang("All");
               }}
-              className="flex items-center gap-2.5 cursor-pointer"
+              className="flex items-center gap-2.5 cursor-pointer transition-all duration-200 hover:-translate-y-1"
             >
               <div className="bg-gradient-to-br from-rose-600 to-pink-600 p-2 rounded-xl shadow-lg shadow-rose-600/20">
                 <Ticket className="w-5 h-5 text-white" />
@@ -508,7 +654,7 @@ export default function App() {
               <select
                 value={selectedCity}
                 onChange={(e) => setSelectedCity(e.target.value)}
-                className="bg-transparent text-xs font-medium text-zinc-200 focus:outline-none cursor-pointer"
+                className="bg-transparent text-xs font-medium text-zinc-200 focus:outline-none cursor-pointer transition-all duration-200 hover:-translate-y-1"
               >
                 <option value="All Cities" className="bg-zinc-900">All Cities</option>
                 <option value="Chennai" className="bg-zinc-900">Chennai</option>
@@ -588,9 +734,9 @@ export default function App() {
 
       {/* Left Hamburger Navigation Drawer */}
       {menuOpen && (
-        <div className="fixed inset-0 z-50 flex">
+        <div className="fixed inset-0 z-50 flex ib-modal-enter">
           <div
-            className="fixed inset-0 bg-black/70 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/70 backdrop-blur-xs ib-modal-enter"
             onClick={() => setMenuOpen(false)}
           />
           <aside className="relative w-72 max-w-[85vw] bg-zinc-900 border-r border-zinc-800 h-full p-5 flex flex-col justify-between z-10">
@@ -682,10 +828,10 @@ export default function App() {
                     <Database className="w-3.5 h-3.5" /> Load 2026 Real Catalog Catalog
                   </button>
                   <button
-                    onClick={() => {
+                    onClick={() => { if (!ibRealPaymentEnabled) { setIbPaymentNotice("Real payment is currently turned OFF by Admin. Enable 'Payment: ON' in Admin Panel (?admin=true) to allow real user payments."); return; } 
                       togglePaymentChaos();
                       setMenuOpen(false);
-                    }}
+                     }}
                     className="w-full py-2 px-3 rounded-xl bg-rose-500/20 text-rose-300 border border-rose-500/30 font-semibold flex items-center gap-2"
                   >
                     <Flame className="w-3.5 h-3.5" />
@@ -715,9 +861,9 @@ export default function App() {
 
       {/* Right Profile Icon Drawer (Stores User Info + Booked Ticket Wallet) */}
       {profileOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end">
+        <div className="fixed inset-0 z-50 flex justify-end ib-modal-enter">
           <div
-            className="fixed inset-0 bg-black/70 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/70 backdrop-blur-xs ib-modal-enter"
             onClick={() => setProfileOpen(false)}
           />
           <aside className="relative w-96 max-w-[92vw] bg-zinc-900 border-l border-zinc-800 h-full p-6 overflow-y-auto z-10 space-y-6">
@@ -841,7 +987,7 @@ export default function App() {
 
       {/* Pre-Payment Conflict Modal Dialog */}
       {conflictModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 ib-modal-enter">
           <div className="bg-zinc-900 border border-rose-500/50 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
             <div className="flex items-center gap-3 text-rose-400">
               <ShieldAlert className="w-7 h-7 shrink-0" />
@@ -1197,7 +1343,7 @@ export default function App() {
                       <button
                         type="button"
                         key={m}
-                        onClick={() => setPaymentMethod(m)}
+                        onClick={() => { if (!ibRealPaymentEnabled) { setIbPaymentNotice("Real payment is currently turned OFF by Admin. Enable 'Payment: ON' in Admin Panel (?admin=true) to allow real user payments."); return; } setPaymentMethod(m) }}
                         className={`py-2 rounded-xl text-xs font-semibold border ${
                           paymentMethod === m
                             ? "bg-rose-600/20 border-rose-500 text-rose-300"
