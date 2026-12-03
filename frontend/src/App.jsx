@@ -1,3 +1,4 @@
+import AdminPaymentGate from "./AdminPaymentGate";
 import React, { useEffect, useState, useRef } from "react";
 import {
   Ticket,
@@ -90,7 +91,7 @@ const IB_ALL_IN_ONE_CSS = `
 }
 `;
 
-export default function App() {
+function BaseApp() {
   const [ibInitialLoading, setIbInitialLoading] = React.useState(true);
   const [ibTicketModal, setIbTicketModal] = React.useState(null);
   const [ibSreDrawerOpen, setIbSreDrawerOpen] = React.useState(false);
@@ -1462,5 +1463,54 @@ export default function App() {
         instantbook-show • Protected by Autonomous Self-Healing API Gateway & Atomic Seat Engine
       </footer>
     </div>
+  );
+}
+
+export default function App() {
+  const [ibRealPaymentEnabled, setIbRealPaymentEnabled] = React.useState(() => {
+    try { return localStorage.getItem("ib_real_payment_enabled") === "true"; } catch (_) { return false; }
+  });
+  const [ibPaymentNotice, setIbPaymentNotice] = React.useState("");
+  const toggleIbRealPayment = () => {
+    setIbRealPaymentEnabled((prev) => {
+      const next = !prev;
+      try { localStorage.setItem("ib_real_payment_enabled", String(next)); } catch (_) {}
+      return next;
+    });
+  };
+
+  React.useEffect(() => {
+    window.__IB_REAL_PAYMENT_ENABLED__ = ibRealPaymentEnabled;
+    window.__IB_SHOW_PAYMENT_LOCKED__ = () =>
+      setIbPaymentNotice("Real payment is currently turned OFF by Admin. Click 'Turn Payment ON' to allow real user payments.");
+  }, [ibRealPaymentEnabled]);
+
+  React.useEffect(() => {
+    const onDocClickCapture = (e) => {
+      if (window.__IB_REAL_PAYMENT_ENABLED__) return;
+      const btn = e.target && e.target.closest ? e.target.closest("button,[role='button']") : null;
+      if (!btn) return;
+      const label = (btn.innerText || btn.textContent || "").toLowerCase();
+      if (label.includes("turn payment") || label.includes("sre health") || label.includes("ok")) return;
+      if (label.includes("pay") || label.includes("checkout") || label.includes("proceed") || label.includes("confirm booking")) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (window.__IB_SHOW_PAYMENT_LOCKED__) window.__IB_SHOW_PAYMENT_LOCKED__();
+      }
+    };
+    document.addEventListener("click", onDocClickCapture, true);
+    return () => document.removeEventListener("click", onDocClickCapture, true);
+  }, []);
+
+  return (
+    <>
+      <BaseApp />
+      <AdminPaymentGate
+        enabled={ibRealPaymentEnabled}
+        onToggle={toggleIbRealPayment}
+        notice={ibPaymentNotice}
+        onCloseNotice={() => setIbPaymentNotice("")}
+      />
+    </>
   );
 }
