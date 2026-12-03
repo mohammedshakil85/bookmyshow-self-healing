@@ -1471,6 +1471,9 @@ export default function App() {
     try { return localStorage.getItem("ib_real_payment_enabled") === "true"; } catch (_) { return false; }
   });
   const [ibPaymentNotice, setIbPaymentNotice] = React.useState("");
+  const [ibCheckoutSession, setIbCheckoutSession] = React.useState(null);
+  const [ibTicketPass, setIbTicketPass] = React.useState(null);
+
   const toggleIbRealPayment = () => {
     setIbRealPaymentEnabled((prev) => {
       const next = !prev;
@@ -1481,23 +1484,66 @@ export default function App() {
 
   React.useEffect(() => {
     window.__IB_REAL_PAYMENT_ENABLED__ = ibRealPaymentEnabled;
+    window.__IB_OPEN_CHECKOUT__ = (meta) => setIbCheckoutSession(meta || {
+      title: "Movie / Live Event Booking",
+      city: "Coimbatore",
+      seats: "Selected Seats",
+      amount: "₹240"
+    });
     window.__IB_SHOW_PAYMENT_LOCKED__ = () =>
-      setIbPaymentNotice("Real payment is currently turned OFF by Admin. Click 'Turn Payment ON' to allow real user payments.");
+      setIbPaymentNotice("Real payment is turned OFF by Admin. Admin panel-la 'Turn Payment ON' click panna dhaan user real payment panni book panna mudiyum.");
   }, [ibRealPaymentEnabled]);
 
   React.useEffect(() => {
     const onDocClickCapture = (e) => {
-      if (window.__IB_REAL_PAYMENT_ENABLED__) return;
       const btn = e.target && e.target.closest ? e.target.closest("button,[role='button']") : null;
       if (!btn) return;
-      const label = (btn.innerText || btn.textContent || "").toLowerCase();
-      if (label.includes("turn payment") || label.includes("sre health") || label.includes("ok")) return;
-      if (label.includes("pay") || label.includes("checkout") || label.includes("proceed") || label.includes("confirm booking")) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (window.__IB_SHOW_PAYMENT_LOCKED__) window.__IB_SHOW_PAYMENT_LOCKED__();
+      const label = (btn.innerText || btn.textContent || "").trim().toLowerCase();
+      if (
+        label.includes("turn payment") ||
+        label.includes("enable payment now") ||
+        label.includes("sre health") ||
+        label === "ok" ||
+        label === "cancel" ||
+        label === "done" ||
+        label.includes("download e-ticket") ||
+        label.includes("generate qr ticket")
+      ) {
+        return;
       }
+
+      const isPaymentTrigger =
+        label.includes("pay now") ||
+        label.includes("proceed to pay") ||
+        label.includes("confirm payment") ||
+        label.includes("complete payment") ||
+        label.includes("checkout") ||
+        label.includes("book tickets") ||
+        label.includes("book seat") ||
+        label.startsWith("pay ");
+
+      if (!isPaymentTrigger) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      if (!window.__IB_REAL_PAYMENT_ENABLED__) {
+        if (window.__IB_SHOW_PAYMENT_LOCKED__) window.__IB_SHOW_PAYMENT_LOCKED__();
+        return;
+      }
+
+      // Extract show title/amount context if visible on screen
+      const headingEl = document.querySelector("h1, h2, [data-testid='movie-title']");
+      const titleText = (headingEl && headingEl.textContent && headingEl.textContent.trim()) || "Movie Ticket Booking";
+      const amountMatch = (document.body.innerText || "").match(/₹s?d+/);
+      window.__IB_OPEN_CHECKOUT__ && window.__IB_OPEN_CHECKOUT__({
+        title: titleText,
+        city: "Coimbatore / Tamil Nadu",
+        seats: "Confirmed Selection",
+        amount: amountMatch ? amountMatch[0] : "₹240"
+      });
     };
+
     document.addEventListener("click", onDocClickCapture, true);
     return () => document.removeEventListener("click", onDocClickCapture, true);
   }, []);
@@ -1510,6 +1556,14 @@ export default function App() {
         onToggle={toggleIbRealPayment}
         notice={ibPaymentNotice}
         onCloseNotice={() => setIbPaymentNotice("")}
+        checkoutSession={ibCheckoutSession}
+        onCloseCheckout={() => setIbCheckoutSession(null)}
+        onPaymentSuccess={(pass) => {
+          setIbCheckoutSession(null);
+          setIbTicketPass(pass);
+        }}
+        ticketPass={ibTicketPass}
+        onCloseTicket={() => setIbTicketPass(null)}
       />
     </>
   );
