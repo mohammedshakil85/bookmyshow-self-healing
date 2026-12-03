@@ -139,7 +139,6 @@ export default function AdminPaymentGate({
     }
   };
 
-  // Admin can issue an M-Ticket + QR + message directly without paying
   const issueAdminFreeTicket = () => {
     const bookingId = "ISADM" + Math.floor(1000000 + Math.random() * 9000000);
     const titleVal = checkoutSession?.title || "InstantShow Feature Screening";
@@ -153,10 +152,10 @@ export default function AdminPaymentGate({
       showtime: checkoutSession?.showtime || "Today • All Shows",
       seats: checkoutSession?.seats || "ADMIN VIP - A1, A2",
       ticketCount: "Admin Pass",
-      amount: "ADMIN FREE PASS",
+      amount: "ADMIN PASS",
       email: (customerEmail || "admin@instantshow.in").trim(),
       phone: (customerPhone || "Admin Access").trim(),
-      method: "Admin Bypass",
+      method: "Admin Instant Issue",
       merchantUpi,
       isAdminPass: true,
       paidAt: new Date().toLocaleString()
