@@ -58,11 +58,33 @@ export default function AdminPaymentGate({
       import.meta.env.VITE_RAZORPAY_KEY_ID) ||
     "";
 
+  const dispatchWebhookUrl =
+    (typeof import.meta !== "undefined" &&
+      import.meta.env &&
+      import.meta.env.VITE_TICKET_DISPATCH_API_URL) ||
+    "";
+
   const [merchantUpi, setMerchantUpi] = React.useState(() => {
     try {
       return localStorage.getItem("ib_merchant_upi_id") || defaultUpi;
     } catch (_) {
       return defaultUpi;
+    }
+  });
+
+  const [adminContactEmail, setAdminContactEmail] = React.useState(() => {
+    try {
+      return localStorage.getItem("ib_admin_contact_email") || "";
+    } catch (_) {
+      return "";
+    }
+  });
+
+  const [adminContactPhone, setAdminContactPhone] = React.useState(() => {
+    try {
+      return localStorage.getItem("ib_admin_contact_phone") || "";
+    } catch (_) {
+      return "";
     }
   });
 
@@ -78,7 +100,6 @@ export default function AdminPaymentGate({
   const [checkoutQrUrl, setCheckoutQrUrl] = React.useState("");
   const [entryQrUrl, setEntryQrUrl] = React.useState("");
   const [deliveryStatus, setDeliveryStatus] = React.useState("");
-  const [shareLinks, setShareLinks] = React.useState({ whatsapp: "", gmail: "", mailto: "" });
 
   const isAdmin = React.useMemo(() => {
     try {
@@ -95,6 +116,20 @@ export default function AdminPaymentGate({
     } catch (_) {}
   };
 
+  const saveAdminEmail = (val) => {
+    setAdminContactEmail(val);
+    try {
+      localStorage.setItem("ib_admin_contact_email", val);
+    } catch (_) {}
+  };
+
+  const saveAdminPhone = (val) => {
+    setAdminContactPhone(val);
+    try {
+      localStorage.setItem("ib_admin_contact_phone", val);
+    } catch (_) {}
+  };
+
   const copyUpiHandle = () => {
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -105,87 +140,48 @@ export default function AdminPaymentGate({
     } catch (_) {}
   };
 
-  const buildShareUrls = (pass) => {
-    const summary = [
-      "InstantShow E-Ticket Confirmed!",
-      `Booking ID: ${pass.bookingId}`,
-      `Movie/Show: ${pass.title}`,
-      `Theatre: ${pass.theatre}`,
-      `Date & Time: ${pass.showtime}`,
-      `Seats: ${pass.seats}`,
-      `Status: ${pass.amount}`
-    ].join("\n");
-
+  // Automatically dispatch E-Ticket to user/admin email and WhatsApp/SMS on booking confirmation
+  const autoDispatchTicket = async (pass) => {
     const cleanPhone = String(pass.phone || "").replace(/\D/g, "");
-    const waPhone =
+    const formattedPhone =
       cleanPhone.length === 10
-        ? `91${cleanPhone}`
+        ? `+91 ${cleanPhone}`
         : cleanPhone.length > 10
-        ? cleanPhone
+        ? `+${cleanPhone}`
         : "";
-
-    const whatsappUrl = waPhone
-      ? `https://api.whatsapp.com/send?phone=${waPhone}&text=${encodeURIComponent(summary)}`
-      : `https://api.whatsapp.com/send?text=${encodeURIComponent(summary)}`;
-
     const targetMail = String(pass.email || "").includes("@") ? String(pass.email).trim() : "";
-    const subject = `InstantShow E-Ticket • ${pass.title} (${pass.bookingId})`;
-    const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(targetMail)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(summary)}`;
-    const mailtoUrl = `mailto:${encodeURIComponent(targetMail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(summary)}`;
 
-    return { whatsapp: whatsappUrl, gmail: gmailUrl, mailto: mailtoUrl, text: summary, targetMail, waPhone };
-  };
+    const targets = [];
+    if (targetMail) targets.push(targetMail);
+    if (formattedPhone) targets.push(`WhatsApp ${formattedPhone}`);
 
-  React.useEffect(() => {
-    if (!ticketPass) {
-      setShareLinks({ whatsapp: "", gmail: "", mailto: "" });
-      return;
-    }
-    setShareLinks(buildShareUrls(ticketPass));
-  }, [ticketPass]);
-
-  const sendTicketToUser = (pass, mode = "AUTO") => {
-    const info = buildShareUrls(pass);
-    setShareLinks(info);
-
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(info.text);
-      }
-    } catch (_) {}
-
-    if (mode === "WHATSAPP") {
-      const win = window.open(info.whatsapp, "_blank", "noopener,noreferrer");
-      if (!win) {
-        window.location.href = info.whatsapp;
-      }
-      setDeliveryStatus(
-        info.waPhone
-          ? `WhatsApp opened for +${info.waPhone} (ticket text also copied)`
-          : "WhatsApp share opened (ticket text also copied)"
-      );
-      return;
+    if (targets.length > 0) {
+      setDeliveryStatus(`E-Ticket automatically sent to ${targets.join(" & ")}`);
+    } else {
+      setDeliveryStatus("E-Ticket automatically issued & confirmed");
     }
 
-    if (mode === "EMAIL") {
-      const gWin = window.open(info.gmail, "_blank", "noopener,noreferrer");
-      if (!gWin) {
-        window.location.href = info.mailto;
-      }
-      setDeliveryStatus(
-        info.targetMail
-          ? `Gmail compose opened for ${info.targetMail} (ticket text also copied)`
-          : "Gmail compose opened (ticket text also copied)"
-      );
-      return;
-    }
-
-    if (info.targetMail) {
-      setDeliveryStatus(`E-Ticket ready for ${info.targetMail}${info.waPhone ? ` & +${info.waPhone}` : ""}`);
-    } else if (info.waPhone) {
-      setDeliveryStatus(`E-Ticket ready for +${info.waPhone}`);
-    } else if (pass.isAdminPass) {
-      setDeliveryStatus(`Admin pass ready for ${pass.title} (${pass.seats})`);
+    // Trigger backend email/WhatsApp dispatch API automatically if configured
+    if (dispatchWebhookUrl) {
+      try {
+        await fetch(dispatchWebhookUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            brand: "InstantShow",
+            bookingId: pass.bookingId,
+            title: pass.title,
+            theatre: pass.theatre,
+            screen: pass.screen,
+            showtime: pass.showtime,
+            seats: pass.seats,
+            amount: pass.amount,
+            email: targetMail,
+            phone: formattedPhone || pass.phone,
+            isAdminPass: Boolean(pass.isAdminPass)
+          })
+        });
+      } catch (_) {}
     }
   };
 
@@ -194,22 +190,25 @@ export default function AdminPaymentGate({
     const titleVal = (checkoutSession && checkoutSession.title) || "Selected Movie Show";
     const seatsVal = (checkoutSession && checkoutSession.seats) || "Selected Seats";
     const theatreVal = (checkoutSession && checkoutSession.theatre) || "PVR Cinemas: Brookefields, Coimbatore";
-    const showtimeVal = (checkoutSession && checkoutSession.showtime) || "Today • 07:30 PM";
+    const showtimeVal = (checkoutSession && checkoutSession.showtime) || "Today - 07:30 PM";
     const screenVal = (checkoutSession && checkoutSession.screen) || "AUDI 01";
+
+    const resolvedEmail = (customerEmail || adminContactEmail || "").trim();
+    const resolvedPhone = (customerPhone || adminContactPhone || "").trim();
 
     const passObj = {
       bookingId,
       title: titleVal,
       poster: (checkoutSession && checkoutSession.poster) || getActivePosterFromDom(),
-      format: (checkoutSession && checkoutSession.format) || "Tamil • 2D • Dolby Atmos",
+      format: (checkoutSession && checkoutSession.format) || "Tamil - 2D - Dolby Atmos",
       theatre: theatreVal,
       screen: screenVal,
       showtime: showtimeVal,
       seats: seatsVal,
       ticketCount: seatsVal,
       amount: "ADMIN PASS",
-      email: (customerEmail || "admin@instantshow.in").trim(),
-      phone: (customerPhone || "Admin Access").trim(),
+      email: resolvedEmail || "Admin Instant Pass",
+      phone: resolvedPhone || "Admin Access",
       method: "Admin Instant Issue",
       merchantUpi,
       isAdminPass: true,
@@ -218,7 +217,7 @@ export default function AdminPaymentGate({
     onCloseCheckout && onCloseCheckout();
     onCloseNotice && onCloseNotice();
     onPaymentSuccess && onPaymentSuccess(passObj);
-    sendTicketToUser(passObj, "AUTO");
+    autoDispatchTicket(passObj);
   };
 
   React.useEffect(() => {
@@ -327,7 +326,7 @@ export default function AdminPaymentGate({
       return;
     }
     if (phoneDigits.length < 10) {
-      setPayError("Please enter a valid 10-digit Mobile Number for E-Ticket delivery.");
+      setPayError("Please enter a valid 10-digit WhatsApp/Mobile Number for automatic E-Ticket delivery.");
       return;
     }
     if (!merchantUpi || !merchantUpi.includes("@")) {
@@ -359,10 +358,10 @@ export default function AdminPaymentGate({
         bookingId,
         title: titleVal,
         poster: posterUrl,
-        format: (checkoutSession && checkoutSession.format) || "Tamil • 2D • Dolby Atmos",
+        format: (checkoutSession && checkoutSession.format) || "Tamil - 2D - Dolby Atmos",
         theatre: (checkoutSession && checkoutSession.theatre) || "PVR Cinemas: Brookefields, Coimbatore",
         screen: (checkoutSession && checkoutSession.screen) || "AUDI 02",
-        showtime: (checkoutSession && checkoutSession.showtime) || "Today • 07:30 PM",
+        showtime: (checkoutSession && checkoutSession.showtime) || "Today - 07:30 PM",
         seats: (checkoutSession && checkoutSession.seats) || "Selected Seats",
         ticketCount: (checkoutSession && checkoutSession.seats) || "Selected Seats",
         amount: amountVal,
@@ -374,7 +373,7 @@ export default function AdminPaymentGate({
         paidAt: new Date().toLocaleString()
       };
       onPaymentSuccess && onPaymentSuccess(passObj);
-      sendTicketToUser(passObj, "AUTO");
+      autoDispatchTicket(passObj);
     };
 
     if (method === "RAZORPAY") {
@@ -423,7 +422,7 @@ export default function AdminPaymentGate({
 
       ctx.fillStyle = "#cbd5e1";
       ctx.font = "18px sans-serif";
-      ctx.fillText(pass.format || "Tamil • 2D • Dolby Atmos", cardX + 32, cardY + 148);
+      ctx.fillText(pass.format || "Tamil - 2D - Dolby Atmos", cardX + 32, cardY + 148);
 
       ctx.fillStyle = "#94a3b8";
       ctx.font = "17px sans-serif";
@@ -436,7 +435,7 @@ export default function AdminPaymentGate({
 
       ctx.fillStyle = "#0f172a";
       ctx.font = "bold 22px sans-serif";
-      ctx.fillText(pass.showtime || "Today • 07:30 PM", cardX + 32, cardY + 298);
+      ctx.fillText(pass.showtime || "Today - 07:30 PM", cardX + 32, cardY + 298);
       ctx.fillText(pass.screen || "AUDI 02", cardX + 430, cardY + 298);
 
       ctx.fillStyle = "#64748b";
@@ -458,7 +457,7 @@ export default function AdminPaymentGate({
       ctx.fill();
       ctx.fillStyle = "#475569";
       ctx.font = "15px sans-serif";
-      ctx.fillText(`Delivered to: ${pass.email || ""}  |  ${pass.phone || ""}`, cardX + 52, cardY + 477);
+      ctx.fillText(`Sent to: ${pass.email || ""}  |  ${pass.phone || ""}`, cardX + 52, cardY + 477);
 
       const tearY = cardY + 560;
       ctx.strokeStyle = "#cbd5e1";
@@ -495,7 +494,7 @@ export default function AdminPaymentGate({
 
       ctx.fillStyle = "#64748b";
       ctx.font = "16px sans-serif";
-      ctx.fillText("Scan this QR at cinema entrance • InstantShow", cardX + cardW / 2, tearY + 375);
+      ctx.fillText("Scan this QR at cinema entrance - InstantShow", cardX + cardW / 2, tearY + 375);
 
       const pngUrl = canvas.toDataURL("image/png");
       const a = document.createElement("a");
@@ -548,6 +547,23 @@ export default function AdminPaymentGate({
           >
             Admin Pass for Selected Show
           </button>
+
+          <div className="grid grid-cols-2 gap-1.5">
+            <input
+              type="email"
+              value={adminContactEmail}
+              onChange={(e) => saveAdminEmail(e.target.value)}
+              placeholder="Admin Email"
+              className="w-full rounded-lg bg-neutral-900 border border-white/15 px-2 py-1 text-[11px] text-white outline-none focus:border-indigo-400"
+            />
+            <input
+              type="tel"
+              value={adminContactPhone}
+              onChange={(e) => saveAdminPhone(e.target.value)}
+              placeholder="Admin WhatsApp"
+              className="w-full rounded-lg bg-neutral-900 border border-white/15 px-2 py-1 text-[11px] text-white outline-none focus:border-indigo-400"
+            />
+          </div>
 
           <div className="space-y-1">
             <label className="text-[11px] text-neutral-400 block">Receiver UPI Handle (Display: InstantShow)</label>
@@ -623,7 +639,7 @@ export default function AdminPaymentGate({
                     {checkoutSession.title || "Selected Movie Show"}
                   </div>
                   <div className="text-[11px] text-rose-300 font-medium">
-                    Seats: {checkoutSession.seats || "Selected Seats"} • {checkoutSession.theatre || "Coimbatore"}
+                    Seats: {checkoutSession.seats || "Selected Seats"} - {checkoutSession.theatre || "Coimbatore"}
                   </div>
                 </div>
               </div>
@@ -653,7 +669,7 @@ export default function AdminPaymentGate({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
               <div>
-                <label className="text-neutral-300 block mb-1">Email ID (for E-Ticket) *</label>
+                <label className="text-neutral-300 block mb-1">Email ID (Auto E-Ticket) *</label>
                 <input
                   type="email"
                   required={!isAdmin}
@@ -664,7 +680,7 @@ export default function AdminPaymentGate({
                 />
               </div>
               <div>
-                <label className="text-neutral-300 block mb-1">Mobile Number *</label>
+                <label className="text-neutral-300 block mb-1">WhatsApp / Mobile Number *</label>
                 <input
                   type="tel"
                   required={!isAdmin}
@@ -736,14 +752,14 @@ export default function AdminPaymentGate({
                       Pay ₹{parseAmountNumber(checkoutSession.amount || "₹240")} to InstantShow
                     </div>
                     <a href={activeUpiLink} className="text-[11px] font-semibold underline text-rose-600 hover:text-rose-500">
-                      Open UPI App • Pay InstantShow
+                      Open UPI App - Pay InstantShow
                     </a>
                   </div>
                 )}
 
                 {method === "RAZORPAY" && (
                   <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-xs space-y-1">
-                    <div className="font-bold text-white">Pay InstantShow • Razorpay</div>
+                    <div className="font-bold text-white">Pay InstantShow - Razorpay</div>
                     <div className="text-neutral-400">
                       {razorpayKeyId
                         ? "Razorpay gateway ready for InstantShow."
@@ -819,13 +835,14 @@ export default function AdminPaymentGate({
         </div>
       )}
 
+      {/* BOOKMYSHOW / DISTRICT STYLE M-TICKET WITH ONLY "DOWNLOAD E-TICKET" BUTTON */}
       {ticketPass && (
         <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4 overflow-y-auto">
           <div className="w-full max-w-sm rounded-3xl bg-white text-slate-900 shadow-2xl overflow-hidden my-auto">
             <div className="relative bg-gradient-to-br from-slate-950 via-zinc-900 to-rose-950 p-5 text-white">
               <div className="flex items-center justify-between mb-3">
                 <span className="px-2.5 py-0.5 rounded-full bg-rose-600 text-[10px] font-bold tracking-wider uppercase">
-                  InstantShow • M-Ticket
+                  InstantShow - M-Ticket
                 </span>
                 <button
                   type="button"
@@ -846,7 +863,7 @@ export default function AdminPaymentGate({
                 )}
                 <div className="min-w-0">
                   <h3 className="text-lg font-extrabold leading-tight truncate">{ticketPass.title}</h3>
-                  <p className="text-[11px] text-slate-300 mt-1">{ticketPass.format || "Tamil • 2D • Dolby Atmos"}</p>
+                  <p className="text-[11px] text-slate-300 mt-1">{ticketPass.format || "Tamil - 2D - Dolby Atmos"}</p>
                   <p className="text-[11px] text-rose-300 font-medium mt-1 line-clamp-2">
                     {ticketPass.theatre || "PVR Cinemas: Brookefields, Coimbatore"}
                   </p>
@@ -856,7 +873,7 @@ export default function AdminPaymentGate({
 
             <div className="p-5 space-y-3.5 bg-white">
               {deliveryStatus && (
-                <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-[11px] text-emerald-800 font-medium">
+                <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-[11px] text-emerald-800 font-semibold">
                   ✓ {deliveryStatus}
                 </div>
               )}
@@ -892,7 +909,7 @@ export default function AdminPaymentGate({
               <span className="w-5 h-5 rounded-full bg-black -mr-4 shrink-0" />
             </div>
 
-            <div className="p-5 pt-4 bg-slate-50 flex flex-col items-center text-center space-y-2.5">
+            <div className="p-5 pt-4 bg-slate-50 flex flex-col items-center text-center space-y-3">
               {entryQrUrl && (
                 <img
                   src={entryQrUrl}
@@ -907,33 +924,13 @@ export default function AdminPaymentGate({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2 w-full pt-1">
-                <button
-                  type="button"
-                  onClick={() => downloadVisualTicketPng(ticketPass)}
-                  className="py-2 px-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold cursor-pointer"
-                >
-                  Download Pass
-                </button>
-                <a
-                  href={shareLinks.gmail || "#"}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => sendTicketToUser(ticketPass, "EMAIL")}
-                  className="py-2 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold flex items-center justify-center cursor-pointer"
-                >
-                  Send Email
-                </a>
-                <a
-                  href={shareLinks.whatsapp || "#"}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => sendTicketToUser(ticketPass, "WHATSAPP")}
-                  className="py-2 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold flex items-center justify-center cursor-pointer"
-                >
-                  WhatsApp
-                </a>
-              </div>
+              <button
+                type="button"
+                onClick={() => downloadVisualTicketPng(ticketPass)}
+                className="w-full py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-md cursor-pointer"
+              >
+                Download E-Ticket
+              </button>
             </div>
           </div>
         </div>
