@@ -1047,7 +1047,7 @@ export default function App() {
                         : "border-zinc-800 hover:border-zinc-700"
                     }`}
                   >
-                    <div className="relative aspect-[2/3] max-h-80 w-full overflow-hidden">
+                    <div className="relative aspect-[2/3] w-full h-72 w-full w-full h-72 rounded-2xl overflow-hidden">
                       <img
                         src={CUSTOM_POSTER_MAP[movie.title] || movie.poster}
                         alt={movie.title}
