@@ -32,6 +32,44 @@ const ROWS = ["A", "B", "C", "D", "E"];
 const COLS = [1, 2, 3, 4, 5, 6, 7, 8];
 const TOTAL_SEATS = ROWS.length * COLS.length;
 
+
+const CUSTOM_POSTER_MAP = {
+  "Parasakthi": "https://mir-s3-cdn-cf.behance.net/project_modules/max_1200_webp/2b0f1d218024629.679a5c1c4868c.jpg",
+  "Karuppu": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRGGNh948b6iGf6_e3t0h8pge2lPW4PU6YaEvaNzWmU9g&s=10",
+  "Vaa Vaathiyaar": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQrDd43GNPYRLQQo2utu2WbYXluTmcoWr-7bLWO4NvlXg&s=10",
+  "Thalaivar Thambi Thalaimaiyil": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQIrpuojx7iiv1RCOV7UnWaTAv3-pQZmWnHD-Wvyvolng&s=10",
+  "With Love": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSNd7gF0XwdwC27eZfMxb4fBB6vgqvKPcILVvSmjMBS7A&s=10",
+  "My Lord": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRn5ehnCIIq0xGrOuNwDex97oli3Uu4hSYYVqGYiKiO3g&s=10",
+  "Lucky the Superstar": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSJOrfP-9WA5zh5jlfksX9jD8mwW2U7SlOigs9qLvBoaQ&s=10",
+  "Avengers: Doomsday": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRa8kk--_y-UNyzEUvm7x98NT3kw_LxY-aYm8q5ctSWCQ&s=10",
+  "Spider-Man: Brand New Day": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTGfr8YxGsVEeqvEIFb2a7MY8v5g2V6wwcwmWTPegFjaQ&s=10",
+  "Ramayana": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcR_fWgjpbqgJxJBsU_kXvXr1E75oC_J7-A14pO2A1gkHw&s=10",
+  "Dhurandhar: The Revenge": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRfTkZtRq2vyl2N1OJpnVaVHBZHGEj7DlqexoE6BYy0Dg&s=10",
+  "Border 2": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSJ-0phNFdMGWfwIurlxw-IwG5oYymA9iIi1KnSV37cYQ&s=10",
+  "Drishyam: The Conclusion": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQdwMs5XCPd3hTZKPNALm6q-8jUhpV3yk6eKXW-45w19Q&s=10",
+  "Mardaani 3": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQgi67XrPFpeX0bN5xYcWfo2sdvgnGxU24LUEROTfcc_w&s=10",
+  "O'Romeo": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRELaWpXHXGuntQlVM0iiStctSAVmxP2fN2wQkz2urDug&s=10",
+  "Gandhi Talks": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRAhL_NUEs7Ubr7vmw6YooOZ1IM5bOzYNP4X82TGrMu-Q&s=10",
+  "Ghilli (4K Dolby Re-Release)": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcT7QFnEpV7C8o7lWhE3QrgoBTqLU4Cyt7ksM5zMenl45g&s=10",
+  "Interstellar (IMAX 70mm Re-Release)": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSWN8D6OqO4tHkGh6Ue2T-tHBSwJ-_b46pApOcNL7zI2A&s=10",
+  "Mankatha (4K Re-Release)": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQFH4rn4FnO_0SkhNBqkXWCyXUCzomOGE_O2z8kqmqggA&s=10",
+  "Vinnaithaandi Varuvaayaa (Re-Release)": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcR_PaZcLyr1W5-EVxjKwVo6oCxC6eTOG9wtPnY6rLL8dQ&s=10",
+  "Vaaranam Aayiram (4K Re-Release)": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTsbxYrsNrPn2rJgab5B3rYsKcoBu4gZwbq55-HMl4NlQ&s=10",
+  "3 (Moonu) (Re-Release)": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRsL44jXFj8fAG4uQZJR57Cmy5zShaH67qCahRm3UTD_Q&s=10",
+  "Baashha (Digitally Remastered)": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQox-PrZRNiqo74BLCfU9CKZ0UBbIReTuB-OsyON6Nc8Q&s=10",
+  "Sachien (Re-Release)": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSOaQ15_SJZ59pVlZ9alyHEzVtguwYJxhgFzvSU3Eytrw&s=10",
+  "IPL T20: CSK vs MI — Chepauk Clash": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRxGKzL8ZfrzYBK6ksQW2B-VdpoQeCtchYr5VLd6jJHiQ&s=10",
+  "IPL T20: RCB vs CSK — Southern Derby": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcR_8DkDv5ginveYLcrwK2j4gVnSiHAIXGyvk8MC4hn_tQ&s=10",
+  "ISL Football: Chennaiyin FC vs Bengaluru FC": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRFUQxhRct3Hua_XI-4I-FuJBVso_DdldNEFuV_mWMaAw&s=10",
+  "Pro Kabaddi League: Tamil Thalaivas Live": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcT1i36lMvOyvuvLEdbmbEOS547rjUxKUlyYhQxoXw7jWA&s=10",
+  "Anirudh Ravichander: Hukum World Tour": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSBpFEOtkrGT85jl0M0FoKTJu6Dxe_HCqcwfbWKqtBmUw&s=10",
+  "A.R. Rahman: Wonderment Live in Concert": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSGC7Piy-i9lGhA5KN0m7LY3m5l6aGWcaI7ILUC-q0Mbw&s=10",
+  "Alexander Babu: Alex in Wonderland Standup": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRmfJMHRpc-HoKl7vCA511oTFJ7ESKF8K3g_uOXy_YG5g&s=10",
+  "Kennedy (Festival Director's Cut Premiere)": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcR8mrJh8x_v6zKXIJqnSzpsgdZUGl8dnK4BDds11XRYZg&s=10",
+  "Pizza Boys (Special Preview Premiere)": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTtr_LiAK_EgxA3x5wwWOWZDftiJNqgQEVrP_4kKO-ijw&s=10",
+  "Slumdog: 33 Temple Road (Gala Premiere)": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSRMweCfoZ_gZJRC8IFeCoaozx3OQMDi4kmYNcP4BXmXw&s=10"
+};
+
 export default function App() {
   const [movies, setMovies] = useState([]);
   const [selectedMovieId, setSelectedMovieId] = useState(null);
@@ -1011,7 +1049,7 @@ export default function App() {
                   >
                     <div className="relative h-48 overflow-hidden">
                       <img
-                        src={movie.poster}
+                        src={CUSTOM_POSTER_MAP[movie.title] || movie.poster}
                         alt={movie.title}
                         className="h-full w-full object-cover group-hover:scale-105 transition duration-300"
                       />
