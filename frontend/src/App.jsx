@@ -1466,6 +1466,81 @@ function BaseApp() {
   );
 }
 
+function extractSelectedShowContext(triggerBtn) {
+  let titleText = "";
+  let seatsText = "";
+  let theatreText = "";
+  let showtimeText = "";
+  let posterUrl = "";
+
+  try {
+    const scope =
+      (triggerBtn && triggerBtn.closest && triggerBtn.closest("[role='dialog'], .modal, section, main, article")) ||
+      document;
+
+    const titleCandidates = Array.from(scope.querySelectorAll("h1, h2, h3, [data-testid='movie-title']"));
+    for (const el of titleCandidates) {
+      const t = (el.innerText || el.textContent || "").trim();
+      if (t && t.length > 1 && t.length < 90 && !/instantshow|checkout|select seats|payment/i.test(t)) {
+        titleText = t;
+        break;
+      }
+    }
+    if (!titleText) {
+      const h = document.querySelector("h1, h2");
+      titleText = (h && (h.innerText || h.textContent || "").trim()) || "Selected Movie Show";
+    }
+
+    const seatNodes = Array.from(
+      document.querySelectorAll("[aria-pressed='true'], [data-selected='true'], .seat-selected, .selected-seat, [class*='selected']")
+    );
+    const seatCodes = [];
+    for (const sn of seatNodes) {
+      if (sn === triggerBtn || sn.contains(triggerBtn)) continue;
+      const rawCode = (sn.getAttribute("data-seat") || sn.innerText || sn.textContent || "").trim();
+      if (/^[A-Z]{1,3}[- ]?\d{1,3}$/i.test(rawCode) && !seatCodes.includes(rawCode.toUpperCase())) {
+        seatCodes.push(rawCode.toUpperCase());
+      }
+    }
+    if (seatCodes.length > 0) {
+      seatsText = seatCodes.join(", ");
+    } else {
+      const bodyText = document.body.innerText || "";
+      const seatLineMatch = bodyText.match(/seats?\s*[:\-]\s*([A-Z0-9,\s-]{2,40})/i);
+      if (seatLineMatch && seatLineMatch[1]) {
+        seatsText = seatLineMatch[1].trim().split("\n")[0];
+      } else {
+        const inlineCodes = bodyText.match(/\b[A-Z]\d{1,2}\b/g);
+        if (inlineCodes && inlineCodes.length > 0 && inlineCodes.length <= 8) {
+          seatsText = [...new Set(inlineCodes)].join(", ");
+        }
+      }
+    }
+    if (!seatsText) seatsText = "Selected Seats";
+
+    const imgs = Array.from(scope.querySelectorAll("img"));
+    const pImg = imgs.find((i) => i.src && !i.src.startsWith("data:") && i.naturalWidth > 60);
+    if (pImg) posterUrl = pImg.src;
+
+    const allText = scope.innerText || document.body.innerText || "";
+    const timeMatch = allText.match(/\b\d{1,2}:\d{2}\s?(?:AM|PM)\b/i);
+    if (timeMatch) showtimeText = "Today - " + timeMatch[0].toUpperCase();
+    const theatreMatch = allText.match(/(?:PVR|INOX|Cinepolis|AGS|Rohini|KG|Brookefields|Prozone)[^\n]{0,45}/i);
+    if (theatreMatch) theatreText = theatreMatch[0].trim();
+  } catch (_) {}
+
+  const amountMatch = (document.body.innerText || "").match(/₹\s?\d+/);
+  return {
+    title: titleText,
+    seats: seatsText,
+    theatre: theatreText || "PVR Cinemas: Brookefields, Coimbatore",
+    showtime: showtimeText || "Today - 07:30 PM",
+    city: "Coimbatore / Tamil Nadu",
+    poster: posterUrl,
+    amount: amountMatch ? amountMatch[0] : "₹240"
+  };
+}
+
 export default function App() {
   const [ibRealPaymentEnabled, setIbRealPaymentEnabled] = React.useState(() => {
     try { return localStorage.getItem("ib_real_payment_enabled") === "true"; } catch (_) { return false; }
@@ -1484,25 +1559,27 @@ export default function App() {
 
   React.useEffect(() => {
     window.__IB_REAL_PAYMENT_ENABLED__ = ibRealPaymentEnabled;
-    window.__IB_OPEN_CHECKOUT__ = (meta) => setIbCheckoutSession(meta || {
-      title: "InstantShow Feature Screening",
-      city: "Coimbatore",
-      seats: "Selected Seats",
-      amount: "₹240"
-    });
+    window.__IB_OPEN_CHECKOUT__ = (meta) => {
+      const liveCtx = extractSelectedShowContext(null);
+      setIbCheckoutSession({
+        ...liveCtx,
+        ...(meta || {}),
+        title: (meta && meta.title) || liveCtx.title,
+        seats: (meta && meta.seats) || liveCtx.seats
+      });
+    };
     window.__IB_SHOW_PAYMENT_LOCKED__ = () =>
       setIbPaymentNotice("Payment is currently turned OFF by Admin. Please wait until Admin turns payment ON to make a transaction.");
   }, [ibRealPaymentEnabled]);
 
   React.useEffect(() => {
     const onDocClickCapture = (e) => {
-      const btn = e.target && e.target.closest ? e.target.closest("button,[role='button']") : null;
+      const btn = e.target && e.target.closest ? e.target.closest("button,[role='button'],a") : null;
       if (!btn) return;
       const label = (btn.innerText || btn.textContent || "").trim().toLowerCase();
       if (
         label.includes("turn payment") ||
-        label.includes("admin direct e-ticket") ||
-        label.includes("admin free pass") ||
+        label.includes("admin pass") ||
         label.includes("issue free pass") ||
         label.includes("sre health") ||
         label === "ok" ||
@@ -1531,6 +1608,8 @@ export default function App() {
         try { return new URLSearchParams(window.location.search).get("admin") === "true"; } catch (_) { return false; }
       })();
 
+      const ctx = extractSelectedShowContext(btn);
+
       if (!window.__IB_REAL_PAYMENT_ENABLED__ && !isAdminRoute) {
         e.preventDefault();
         e.stopPropagation();
@@ -1540,15 +1619,7 @@ export default function App() {
 
       e.preventDefault();
       e.stopPropagation();
-      const headingEl = document.querySelector("h1, h2, [data-testid='movie-title']");
-      const titleText = (headingEl && headingEl.textContent && headingEl.textContent.trim()) || "InstantShow Feature Screening";
-      const amountMatch = (document.body.innerText || "").match(/₹s?d+/);
-      window.__IB_OPEN_CHECKOUT__ && window.__IB_OPEN_CHECKOUT__({
-        title: titleText,
-        city: "Coimbatore / Tamil Nadu",
-        seats: "Confirmed Selection",
-        amount: amountMatch ? amountMatch[0] : "₹240"
-      });
+      window.__IB_OPEN_CHECKOUT__ && window.__IB_OPEN_CHECKOUT__(ctx);
     };
 
     document.addEventListener("click", onDocClickCapture, true);
