@@ -22,20 +22,15 @@ function buildUpiIntentUrl({ upiId, amount, note, txnId }) {
 function getSelectedMoviePoster(sessionPoster) {
   if (sessionPoster && !sessionPoster.startsWith("data:")) return sessionPoster;
   try {
-    const containers = Array.from(
-      document.querySelectorAll("[role='dialog'], .modal, [class*='booking'], [class*='checkout'], [class*='seat'], main")
-    );
-    for (const c of containers) {
-      if (!c || c.offsetParent === null) continue;
-      const imgs = Array.from(c.querySelectorAll("img"));
-      const mImg = imgs.find((img) => {
-        if (!img.src || img.src.startsWith("data:")) return false;
-        const rect = img.getBoundingClientRect();
-        if (rect.width < 36 || rect.height < 36) return false;
-        if (rect.top < 70 && rect.width > 600) return false;
-        return true;
-      });
-      if (mImg) return mImg.src;
+    const imgs = Array.from(document.querySelectorAll("img"));
+    for (const img of imgs) {
+      if (!img.src || img.src.startsWith("data:")) continue;
+      const rect = img.getBoundingClientRect();
+      if (rect.width < 32 || rect.height < 32) continue;
+      if (rect.top < 72 && rect.width > 500) continue;
+      const altLower = (img.alt || "").toLowerCase();
+      if (altLower.includes("logo") || altLower.includes("instantbook")) continue;
+      return img.src;
     }
   } catch (_) {}
   return "";
@@ -50,7 +45,9 @@ export default function AdminPaymentGate({
   onCloseCheckout,
   onPaymentSuccess,
   ticketPass,
-  onCloseTicket
+  onCloseTicket,
+  breakerWaitSeconds,
+  onBreakerRecovered
 }) {
   const defaultUpi =
     (typeof import.meta !== "undefined" &&
@@ -195,10 +192,9 @@ export default function AdminPaymentGate({
     const merged = { ...freshCtx, ...(meta || {}) };
 
     const titleVal =
-      (merged.title && !/instantbook-show|closed/i.test(merged.title) && merged.title.trim()) ||
+      (merged.title && !/instantbook-show|closed|open/i.test(merged.title) && merged.title.trim()) ||
       "Selected Show";
-    const seatsVal =
-      (merged.seats && merged.seats.trim()) || "C8";
+    const seatsVal = (merged.seats && merged.seats.trim()) || "E3";
     const posterVal = getSelectedMoviePoster(merged.poster);
     const resolvedEmail = (customerEmail || adminContactEmail || "").trim();
     const resolvedPhone = (customerPhone || adminContactPhone || "").trim();
@@ -224,6 +220,7 @@ export default function AdminPaymentGate({
   };
 
   const runZeroPayInstantBook = (sessionMeta) => {
+    if (breakerWaitSeconds > 0) return;
     setPayError("");
     setProcessing(true);
     setTimeout(() => {
@@ -331,6 +328,11 @@ export default function AdminPaymentGate({
   const handleCompletePayment = (e) => {
     e.preventDefault();
     setPayError("");
+
+    if (breakerWaitSeconds > 0) {
+      onCloseCheckout && onCloseCheckout();
+      return;
+    }
 
     if (!enabled) {
       runZeroPayInstantBook(checkoutSession);
@@ -570,7 +572,40 @@ export default function AdminPaymentGate({
         </div>
       )}
 
-      {processing && (
+      {/* 20-SECOND CIRCUIT BREAKER OPEN COUNTDOWN DIALOG */}
+      {breakerWaitSeconds > 0 && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-neutral-950 border border-rose-500/45 p-6 text-center text-neutral-100 shadow-2xl space-y-3.5">
+            <div className="inline-block px-3 py-1 rounded-full bg-rose-500/20 border border-rose-400/40 text-[11px] font-bold uppercase tracking-wider text-rose-300">
+              Circuit Breaker OPEN (bms_payment)
+            </div>
+            <div className="text-lg font-extrabold text-white">
+              Please wait {breakerWaitSeconds}s
+            </div>
+            <p className="text-xs text-neutral-300 leading-relaxed">
+              Payment gateway is tripped (OPEN) and cannot process bookings right now. Auto-recovering in{" "}
+              <strong className="text-rose-300">{breakerWaitSeconds} seconds</strong>...
+            </p>
+            <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+              <div
+                className="h-full bg-rose-500 transition-all duration-500"
+                style={{ width: `${Math.max(5, Math.min(100, ((20 - breakerWaitSeconds) / 20) * 100))}%` }}
+              />
+            </div>
+            <div className="pt-1 flex justify-center">
+              <button
+                type="button"
+                onClick={onBreakerRecovered}
+                className="px-4 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-[11px] font-medium text-neutral-300 cursor-pointer"
+              >
+                Back to Pay & Book
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {processing && breakerWaitSeconds <= 0 && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
           <div className="w-full max-w-xs rounded-2xl bg-neutral-950 border border-white/15 p-5 text-center text-white shadow-2xl space-y-2">
             <div className="text-sm font-bold text-emerald-400">Processing payment...</div>
@@ -580,28 +615,27 @@ export default function AdminPaymentGate({
         </div>
       )}
 
-      {notice && enabled && (
+      {notice && breakerWaitSeconds <= 0 && !processing && (
         <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl bg-neutral-950 border border-amber-400/35 p-5 text-neutral-100 shadow-2xl space-y-3">
-            <div className="text-xs uppercase tracking-wider text-amber-300 font-semibold">
+          <div className="w-full max-w-md rounded-2xl bg-neutral-950 border border-rose-500/40 p-5 text-neutral-100 shadow-2xl space-y-3">
+            <div className="text-xs uppercase tracking-wider text-rose-400 font-semibold">
               InstantShow Payment Notice
             </div>
-            <div className="text-base font-bold text-white">Payment Gate Info</div>
             <p className="text-xs text-neutral-300 leading-relaxed">{notice}</p>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={onCloseNotice}
-                className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-medium text-white cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white cursor-pointer"
               >
-                OK
+                Back to Pay & Book
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {checkoutSession && enabled && !processing && (
+      {checkoutSession && enabled && !processing && breakerWaitSeconds <= 0 && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
           <form
             onSubmit={handleCompletePayment}
@@ -617,7 +651,7 @@ export default function AdminPaymentGate({
                     {checkoutSession.title || "Selected Show"}
                   </div>
                   <div className="text-[11px] text-rose-300 font-medium">
-                    Seats: {checkoutSession.seats || "C8"} - {checkoutSession.theatre || "Coimbatore"}
+                    Seats: {checkoutSession.seats || "E3"} - {checkoutSession.theatre || "Coimbatore"}
                   </div>
                 </div>
               </div>
@@ -792,7 +826,7 @@ export default function AdminPaymentGate({
         </div>
       )}
 
-      {ticketPass && !processing && (
+      {ticketPass && !processing && breakerWaitSeconds <= 0 && (
         <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4 overflow-y-auto">
           <div className="w-full max-w-sm rounded-3xl bg-white text-slate-900 shadow-2xl overflow-hidden my-auto">
             <div className="relative bg-gradient-to-br from-slate-950 via-zinc-900 to-rose-950 p-5 text-white">

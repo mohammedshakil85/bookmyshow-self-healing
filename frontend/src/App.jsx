@@ -1466,6 +1466,49 @@ function BaseApp() {
   );
 }
 
+const GATEWAY_ORIGIN = "https://bookmyshow-self-healing.onrender.com";
+
+async function checkRemotePaymentBreakerOpen() {
+  try {
+    if (window.__BMS_CB_OPEN__ === true) return true;
+    const badgeEl = Array.from(document.querySelectorAll("span, div, button")).find(
+      (el) => el && el.children.length === 0 && /^(OPEN|TRIPPED)$/i.test((el.innerText || "").trim())
+    );
+    if (badgeEl) return true;
+
+    const endpoints = ["/api/health", "/api/status", "/health", "/status", "/api/circuit-breaker"];
+    for (const ep of endpoints) {
+      try {
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), 1500);
+        const res = await fetch(GATEWAY_ORIGIN + ep, { signal: ctrl.signal });
+        clearTimeout(tid);
+        if (!res.ok) continue;
+        const txt = await res.text();
+        if (/bms_payment[\s\S]{0,200}OPEN/i.test(txt) || /"state"\s*:\s*"OPEN"/i.test(txt) || /"circuit_state"\s*:\s*"OPEN"/i.test(txt)) {
+          window.__BMS_CB_OPEN__ = true;
+          return true;
+        }
+      } catch (_) {}
+    }
+  } catch (_) {}
+  return false;
+}
+
+async function triggerRemoteGatewayHeal() {
+  window.__BMS_CB_OPEN__ = false;
+  const healPaths = ["/api/heal", "/heal", "/api/reset", "/api/circuit-breaker/reset"];
+  for (const hp of healPaths) {
+    try {
+      await fetch(GATEWAY_ORIGIN + hp, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ service: "bms_payment" })
+      });
+    } catch (_) {}
+  }
+}
+
 function extractSelectedShowContext(triggerBtn) {
   let titleText = "";
   let seatsText = "";
@@ -1478,7 +1521,7 @@ function extractSelectedShowContext(triggerBtn) {
     !s ||
     s.length < 2 ||
     s.length > 85 ||
-    /instantbook-show|instantshow|\bclosed\b|all eyes this way|select seats|payment mode|total payable|my confirmed tickets|sre health/i.test(s);
+    /instantbook-show|instantshow|\bclosed\b|\bopen\b|all eyes this way|select seats|payment mode|total payable|my confirmed tickets|sre health/i.test(s);
 
   try {
     const scope =
@@ -1486,35 +1529,18 @@ function extractSelectedShowContext(triggerBtn) {
       document.querySelector("[role='dialog'], .modal") ||
       document.body;
 
-    // 1. Movie title from active booking/modal/main heading (excluding navbar/brand/CLOSED)
     const headingNodes = Array.from(document.querySelectorAll("h1, h2, h3, h4, [data-testid='movie-title']"));
     for (const h of headingNodes) {
       if (!h || h.offsetParent === null) continue;
       const rect = h.getBoundingClientRect();
-      if (rect.top < 72 && rect.left < 360) continue; // skip navbar brand area
-      const rawT = (h.innerText || h.textContent || "").trim().replace(/\s*[-–|•]\s*(?:book tickets|seat selection|closed).*$/i, "").trim();
+      if (rect.top < 72 && rect.left < 360) continue;
+      const rawT = (h.innerText || h.textContent || "").trim().replace(/\s*[-–|•]\s*(?:book tickets|seat selection|closed|open).*$/i, "").trim();
       if (!isBrandOrChromeNoise(rawT)) {
         titleText = rawT;
         break;
       }
     }
 
-    if (!titleText) {
-      const allLines = (document.body.innerText || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-      for (let i = 0; i < allLines.length; i++) {
-        if (/all eyes this way/i.test(allLines[i])) {
-          for (let j = Math.max(0, i - 6); j < i; j++) {
-            const cand = allLines[j];
-            if (!isBrandOrChromeNoise(cand) && !/pvr|inox|cinepolis|audi|₹|seat|today|tomorrow|am|pm|2d|3d|dolby/i.test(cand)) {
-              titleText = cand;
-            }
-          }
-          break;
-        }
-      }
-    }
-
-    // 2. Exact selected seats from 'Selected Seats (N) C8' summary or active seat buttons
     const bodyText = document.body.innerText || "";
     const summarySeatMatch = bodyText.match(/selected\s+seats(?:\s*\(\d+\))?\s*[:\-]?\s*([A-Z]\d{1,2}(?:\s*,\s*[A-Z]\d{1,2})*)/i);
     if (summarySeatMatch && summarySeatMatch[1]) {
@@ -1538,12 +1564,11 @@ function extractSelectedShowContext(triggerBtn) {
       }
     }
 
-    // 3. Poster image from booking/seat/main area (never navbar or wide top banner)
     const imgs = Array.from(document.querySelectorAll("img"));
     for (const img of imgs) {
       if (!img.src || img.src.startsWith("data:")) continue;
       const rect = img.getBoundingClientRect();
-      if (rect.width < 36 || rect.height < 36) continue;
+      if (rect.width < 32 || rect.height < 32) continue;
       if (rect.top < 72 && rect.width > 500) continue;
       const altLower = (img.alt || "").toLowerCase();
       if (altLower.includes("logo") || altLower.includes("instantbook")) continue;
@@ -1551,7 +1576,6 @@ function extractSelectedShowContext(triggerBtn) {
       break;
     }
 
-    // 4. Showtime, Theatre, Amount
     const allText = scope.innerText || bodyText;
     const timeMatch = allText.match(/\b\d{1,2}:\d{2}\s?(?:AM|PM)\b/i);
     if (timeMatch) showtimeText = "Today - " + timeMatch[0].toUpperCase();
@@ -1564,7 +1588,7 @@ function extractSelectedShowContext(triggerBtn) {
 
   return {
     title: titleText || "Selected Show",
-    seats: seatsText || "C8",
+    seats: seatsText || "E3",
     theatre: theatreText || "PVR Cinemas: Brookefields, Coimbatore",
     showtime: showtimeText || "Today - 07:15 PM",
     city: "Coimbatore / Tamil Nadu",
@@ -1580,6 +1604,7 @@ export default function App() {
   const [ibPaymentNotice, setIbPaymentNotice] = React.useState("");
   const [ibCheckoutSession, setIbCheckoutSession] = React.useState(null);
   const [ibTicketPass, setIbTicketPass] = React.useState(null);
+  const [breakerWaitSeconds, setBreakerWaitSeconds] = React.useState(0);
 
   const toggleIbRealPayment = () => {
     setIbRealPaymentEnabled((prev) => {
@@ -1590,14 +1615,34 @@ export default function App() {
   };
 
   React.useEffect(() => {
+    if (breakerWaitSeconds <= 0) return;
+    const timer = setInterval(() => {
+      setBreakerWaitSeconds((prev) => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          triggerRemoteGatewayHeal();
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [breakerWaitSeconds]);
+
+  React.useEffect(() => {
     window.__IB_REAL_PAYMENT_ENABLED__ = ibRealPaymentEnabled;
     window.__IB_EXTRACT_SHOW__ = extractSelectedShowContext;
-    window.__IB_OPEN_CHECKOUT__ = (meta) => {
+    window.__IB_OPEN_CHECKOUT__ = async (meta) => {
+      const isOpen = await checkRemotePaymentBreakerOpen();
+      if (isOpen) {
+        setBreakerWaitSeconds(20);
+        return;
+      }
       const liveCtx = extractSelectedShowContext(null);
       const merged = {
         ...liveCtx,
         ...(meta || {}),
-        title: (meta && meta.title && !/instantbook-show|closed/i.test(meta.title)) ? meta.title : liveCtx.title,
+        title: (meta && meta.title && !/instantbook-show|closed|open/i.test(meta.title)) ? meta.title : liveCtx.title,
         seats: (meta && meta.seats) || liveCtx.seats,
         poster: (meta && meta.poster) || liveCtx.poster
       };
@@ -1607,11 +1652,13 @@ export default function App() {
       }
       setIbCheckoutSession(merged);
     };
-    window.__IB_SHOW_PAYMENT_LOCKED__ = () => {};
+    window.__IB_SHOW_PAYMENT_LOCKED__ = () => {
+      setBreakerWaitSeconds(20);
+    };
   }, [ibRealPaymentEnabled]);
 
   React.useEffect(() => {
-    const onDocClickCapture = (e) => {
+    const onDocClickCapture = async (e) => {
       const btn = e.target && e.target.closest ? e.target.closest("button,[role='button'],a") : null;
       if (!btn) return;
       const label = (btn.innerText || btn.textContent || "").trim().toLowerCase();
@@ -1621,6 +1668,7 @@ export default function App() {
         label === "ok" ||
         label === "cancel" ||
         label === "done" ||
+        label.includes("back to pay") ||
         label.includes("download e-ticket")
       ) {
         return;
@@ -1644,6 +1692,15 @@ export default function App() {
 
       e.preventDefault();
       e.stopPropagation();
+      if (typeof e.stopImmediatePropagation === "function") {
+        e.stopImmediatePropagation();
+      }
+
+      const isOpen = await checkRemotePaymentBreakerOpen();
+      if (isOpen) {
+        setBreakerWaitSeconds(20);
+        return;
+      }
 
       if (!window.__IB_REAL_PAYMENT_ENABLED__) {
         if (window.__IB_RUN_ZERO_PAY__) window.__IB_RUN_ZERO_PAY__(ctx);
@@ -1673,6 +1730,8 @@ export default function App() {
         }}
         ticketPass={ibTicketPass}
         onCloseTicket={() => setIbTicketPass(null)}
+        breakerWaitSeconds={breakerWaitSeconds}
+        onBreakerRecovered={() => setBreakerWaitSeconds(0)}
       />
     </>
   );
