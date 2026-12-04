@@ -1547,8 +1547,14 @@ function lockBookedSeatsInStore(title, seatsCsv) {
 
 function loadActiveUser() {
   try {
-    const rawU = localStorage.getItem(IB_ACTIVE_USER_KEY);
-    return rawU ? JSON.parse(rawU) : null;
+    if (new URLSearchParams(window.location.search).get("admin") === "true") {
+      const rawAdminU = localStorage.getItem(IB_ACTIVE_USER_KEY);
+      return rawAdminU ? JSON.parse(rawAdminU) : null;
+    }
+    const rawUser = localStorage.getItem("ib_pure_user_session_v1");
+    if (!rawUser) return null;
+    const parsed = JSON.parse(rawUser);
+    return parsed && typeof parsed.email === "string" && parsed.email.includes("@") ? parsed : null;
   } catch (_) {
     return null;
   }
@@ -1556,24 +1562,20 @@ function loadActiveUser() {
 
 function saveActiveUser(u) {
   try {
-    if (u && typeof u === "object") {
-      const em = String(u.email || "").trim().toLowerCase();
-      const rawNm = String(u.name || "").trim();
-      const cleanNm = (em && typeof deriveNameFromEmailPrefix === "function" ? deriveNameFromEmailPrefix(em) : "") || rawNm.replace(/\d+/g, "").trim() || em;
-      const normalized = Object.assign({}, u, {
-        email: em || u.email || "",
-        name: cleanNm || rawNm
-      });
-      localStorage.setItem(IB_ACTIVE_USER_KEY, JSON.stringify(normalized));
-      if (em) {
-        localStorage.setItem("ib_google_user", JSON.stringify({ email: em, name: normalized.name }));
-        localStorage.setItem("ib_user_profile", JSON.stringify({ email: em, name: normalized.name }));
-      }
+    if (new URLSearchParams(window.location.search).get("admin") === "true") {
+      if (u) localStorage.setItem(IB_ACTIVE_USER_KEY, JSON.stringify(u));
+      else localStorage.removeItem(IB_ACTIVE_USER_KEY);
+      return;
+    }
+    if (u && typeof u === "object" && String(u.email || "").includes("@")) {
+      const em = String(u.email).trim().toLowerCase();
+      const derived = typeof deriveNameFromEmailPrefix === "function" ? deriveNameFromEmailPrefix(em) : "";
+      const cleanName = derived || String(u.name || "").replace(/\d+/g, "").trim() || em.split("@")[0];
+      const pureUser = { email: em, name: cleanName, phone: String(u.phone || "").trim() };
+      localStorage.setItem("ib_pure_user_session_v1", JSON.stringify(pureUser));
     } else {
-      localStorage.removeItem(IB_ACTIVE_USER_KEY);
-      ["ib_google_user", "ib_user_profile", "google_user", "ib_auth_user", "user_profile", "logged_in_user", "gis_credential"].forEach((k) => {
-        try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (_) {}
-      });
+      localStorage.removeItem("ib_pure_user_session_v1");
+      sessionStorage.removeItem("ib_pure_user_session_v1");
     }
   } catch (_) {}
 }
@@ -2090,13 +2092,11 @@ function installUserGoogleSignInInterceptor() {
     if (new URLSearchParams(window.location.search).get("admin") === "true") return;
     const cleanEmail = String(email || "").trim().toLowerCase();
     if (!cleanEmail || !cleanEmail.includes("@")) return;
-    const derivedName = deriveNameFromEmailPrefix(cleanEmail) || cleanEmail.split("@")[0];
+    const derivedName = (typeof deriveNameFromEmailPrefix === "function" ? deriveNameFromEmailPrefix(cleanEmail) : "") || cleanEmail.split("@")[0];
     const profileObj = { name: derivedName, email: cleanEmail };
     try {
-      localStorage.setItem("ib_google_user", JSON.stringify(profileObj));
-      localStorage.setItem("ib_user_profile", JSON.stringify(profileObj));
-      localStorage.setItem(IB_ACTIVE_USER_KEY, JSON.stringify(profileObj));
-      try { window.dispatchEvent(new Event("storage")); } catch (_) {}
+      localStorage.setItem("ib_pure_user_session_v1", JSON.stringify(profileObj));
+      window.dispatchEvent(new Event("ib-user-session-updated"));
     } catch (_) {}
   };
 
@@ -2656,65 +2656,101 @@ function syncUserPageInlineAuth() {
 
 
 
-// [IB_UNIFIED_USER_FLOW_START]
-function syncUnifiedUserHeaderAndDrawer(isAdmin, currentUser, onLogoutUser) {
+// [IB_ISOLATED_USER_ONLY_START]
+function runIsolatedUserPageSync(isAdmin, currentUser, setCurrentUser) {
   try {
     if (isAdmin || new URLSearchParams(window.location.search).get("admin") === "true") return;
 
-    const existingDrawerOut = document.getElementById("ib-drawer-signout-action");
-    const existingTopOut = document.getElementById("ib-user-gmail-signout-host");
+    // Remove any legacy shared user keys on non-admin page so old admin/test data never leaks into user view
+    ["ib_active_user_v1", "ib_google_user", "ib_user_profile", "google_user", "ib_auth_user", "ib_active_user"].forEach((legacyKey) => {
+      try { localStorage.removeItem(legacyKey); } catch (_) {}
+    });
 
-    const activeEmail = String(currentUser?.email || "").trim().toLowerCase();
-    const cleanName =
-      (activeEmail && typeof deriveNameFromEmailPrefix === "function" ? deriveNameFromEmailPrefix(activeEmail) : "") ||
+    const userEmail = String(currentUser?.email || "").trim().toLowerCase();
+    const userName =
+      (userEmail && typeof deriveNameFromEmailPrefix === "function" ? deriveNameFromEmailPrefix(userEmail) : "") ||
       String(currentUser?.name || "").replace(/\d+/g, "").trim();
 
-    if (!activeEmail) {
-      if (existingDrawerOut) existingDrawerOut.remove();
-      if (existingTopOut) existingTopOut.remove();
-      return;
-    }
-
-    const displayLabel = cleanName || activeEmail.split("@")[0];
-
-    // Sync top-right profile button text cleanly & remove stray red numeric badges next to it
-    const headerBtns = Array.from(document.querySelectorAll("header button, nav button, button"));
-    for (const b of headerBtns) {
-      if (!b || b.offsetParent === null) continue;
-      const r = b.getBoundingClientRect();
+    // Hide any stray top-right numeric counter pills (like red "1") on user page
+    for (const btn of Array.from(document.querySelectorAll("header button, nav button, button"))) {
+      if (!btn || btn.offsetParent === null) continue;
+      const r = btn.getBoundingClientRect();
       if (r.top < 0 || r.top > 72 || r.left < window.innerWidth * 0.65) continue;
-      const txt = (b.innerText || "").trim();
-      if (!txt || /all cities|turn payment|admin:/i.test(txt)) continue;
+      const txt = (btn.innerText || "").trim();
       if (/^\d+$/.test(txt)) {
-        b.style.setProperty("display", "none", "important");
+        btn.style.setProperty("display", "none", "important");
       }
     }
 
-    // Inject Sign Out button inside open profile drawer right below Save Profile
+    // Remove any floating top-bar Sign Out button
+    const oldTopSignOut = document.getElementById("ib-user-gmail-signout-host");
+    if (oldTopSignOut) oldTopSignOut.remove();
+    const oldHeaderSignOut = document.getElementById("ib-user-header-signout");
+    if (oldHeaderSignOut) oldHeaderSignOut.remove();
+
+    const drawerSignOutId = "ib-isolated-user-signout-btn";
+    const existingDrawerSignOut = document.getElementById(drawerSignOutId);
+
+    if (!userEmail) {
+      if (existingDrawerSignOut) existingDrawerSignOut.remove();
+      return;
+    }
+
+    // Fill open user profile drawer inputs with signed-in user's clean name & email
+    const setReactInput = (el, val) => {
+      try {
+        const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+        const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+        if (setter) setter.call(el, val);
+        else el.value = val;
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      } catch (_) {}
+    };
+
+    for (const inp of Array.from(document.querySelectorAll("input"))) {
+      if (!inp || inp.offsetParent === null) continue;
+      const t = (inp.getAttribute("type") || "").toLowerCase();
+      const p = (inp.getAttribute("placeholder") || "").toLowerCase();
+      const wrap = (inp.parentElement?.innerText || "").toLowerCase();
+      const meta = `${t} ${p} ${wrap}`;
+      if (/search|city|movie|cinema|upi|mobile|phone/i.test(meta) && !/email|gmail/i.test(meta)) continue;
+      if (t === "email" || /email|you@example\.com/i.test(meta)) {
+        if (inp.value !== userEmail) setReactInput(inp, userEmail);
+      } else if (/full name|enter your name/i.test(meta) && userName) {
+        if (inp.value !== userName) setReactInput(inp, userName);
+      }
+    }
+
+    // Add Sign Out button inside open user drawer right below Save Profile
     const saveBtn = Array.from(document.querySelectorAll("button")).find((b) =>
       /^save profile$/i.test((b.innerText || b.textContent || "").trim())
     );
-    if (saveBtn && !document.getElementById("ib-drawer-signout-action")) {
-      const signOutBtn = document.createElement("button");
-      signOutBtn.type = "button";
-      signOutBtn.id = "ib-drawer-signout-action";
-      signOutBtn.textContent = "Sign Out";
-      signOutBtn.style.cssText =
+    if (saveBtn && !existingDrawerSignOut) {
+      const outBtn = document.createElement("button");
+      outBtn.type = "button";
+      outBtn.id = drawerSignOutId;
+      outBtn.textContent = "Sign Out";
+      outBtn.style.cssText =
         "margin-top:10px;width:100%;padding:10px 14px;border-radius:12px;font-size:13px;font-weight:700;color:#fca5a5;background:rgba(127,29,29,0.65);border:1px solid rgba(248,113,113,0.55);cursor:pointer;";
-      signOutBtn.onclick = (e) => {
+      outBtn.onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (typeof onLogoutUser === "function") onLogoutUser();
+        try {
+          if (window.google?.accounts?.id) {
+            window.google.accounts.id.disableAutoSelect?.();
+            if (userEmail) window.google.accounts.id.revoke?.(userEmail, () => {});
+          }
+        } catch (_) {}
         saveActiveUser(null);
+        if (typeof setCurrentUser === "function") setCurrentUser(null);
         window.location.replace(window.location.origin + window.location.pathname);
       };
-      saveBtn.insertAdjacentElement("afterend", signOutBtn);
+      saveBtn.insertAdjacentElement("afterend", outBtn);
     }
-
-    void displayLabel;
   } catch (_) {}
 }
-// [IB_UNIFIED_USER_FLOW_END]
+// [IB_ISOLATED_USER_ONLY_END]
 
 export default function App() {
   
@@ -2774,10 +2810,7 @@ export default function App() {
     syncZeroPayLabelOnDom(ibRealPaymentEnabled);
     injectRecentFeedIntoExistingGrid(allBookings);
       syncNativeProfileAndDrawerState(isAdmin, currentUser);
-      syncUnifiedUserHeaderAndDrawer(isAdmin, currentUser, () => {
-        setCurrentUser(null);
-        saveActiveUser(null);
-      });
+            runIsolatedUserPageSync(isAdmin, currentUser, setCurrentUser);
     removeSreHealthBadgeEverywhere();
     mountPaymentToggleInsideAdminSreBar(isAdmin);
       sanitizeUserPaymentDisabledNotice(isAdmin);
