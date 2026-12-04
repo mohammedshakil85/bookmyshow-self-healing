@@ -1670,15 +1670,21 @@ function applyLockedSeatVisuals(lockedMap) {
     });
     if (allLocked.size === 0) return;
 
-    const seatButtons = Array.from(document.querySelectorAll("button"));
+    const seatButtons = Array.from(document.querySelectorAll("button, [role='button']"));
     for (const b of seatButtons) {
       const txt = (b.innerText || b.textContent || "").trim().toUpperCase();
       if (/^[A-Z]{1,2}\d{1,2}$/.test(txt) && allLocked.has(txt)) {
         b.setAttribute("data-locked", "true");
-        b.style.backgroundColor = "#3f3f46";
-        b.style.borderColor = "#71717a";
-        b.style.color = "#d4d4d8";
-        b.style.opacity = "0.75";
+        b.setAttribute("aria-disabled", "true");
+        b.setAttribute("aria-pressed", "false");
+        b.setAttribute("data-selected", "false");
+        if ("disabled" in b) b.disabled = true;
+        b.style.backgroundColor = "#52525b";
+        b.style.borderColor = "#52525b";
+        b.style.color = "#a1a1aa";
+        b.style.opacity = "0.65";
+        b.style.cursor = "not-allowed";
+        b.style.pointerEvents = "none";
       }
     }
   } catch (_) {}
@@ -1765,6 +1771,61 @@ function escapeHtmlSimple(str) {
     .replace(/"/g, "&quot;");
 }
 
+
+function renderTopTicketBannerAboveMovies(latestPass, onOpenPass) {
+  try {
+    const existing = document.getElementById("ib-top-eticket-banner");
+    if (!latestPass) {
+      if (existing) existing.remove();
+      return;
+    }
+
+    const moviesHeading = Array.from(document.querySelectorAll("h1, h2, h3, div, span")).find(
+      (el) => el && /recommended\s+movies/i.test((el.innerText || "").trim()) && (el.innerText || "").trim().length < 45
+    );
+    const targetSection = moviesHeading ? (moviesHeading.closest("section") || moviesHeading.parentElement) : null;
+    if (!targetSection || !targetSection.parentElement) return;
+
+    if (existing && existing.getAttribute("data-bid") === latestPass.bookingId) return;
+    if (existing) existing.remove();
+
+    const banner = document.createElement("div");
+    banner.id = "ib-top-eticket-banner";
+    banner.setAttribute("data-bid", latestPass.bookingId || "");
+    banner.className =
+      "my-4 mx-auto max-w-7xl rounded-2xl bg-emerald-950/75 border border-emerald-500/40 px-5 py-4 flex flex-wrap items-center justify-between gap-4 shadow-lg";
+
+    banner.innerHTML = `
+      <div class="flex items-center gap-3.5 min-w-0">
+        <div class="w-9 h-9 rounded-full border-2 border-emerald-400 text-emerald-400 flex items-center justify-center font-bold text-sm shrink-0">✓</div>
+        <div class="min-w-0">
+          <div class="text-xs font-extrabold tracking-wider uppercase text-emerald-300">
+            INSTANTBOOK-SHOW E-TICKET • ${escapeHtmlSimple(latestPass.title || "Confirmed Show")}
+          </div>
+          <div class="text-xs text-neutral-300 mt-0.5 truncate">
+            Seats: <strong class="text-white">${escapeHtmlSimple(latestPass.seats || "")}</strong> • Paid <strong class="text-emerald-300">${escapeHtmlSimple(latestPass.amount || "₹0")}</strong> • ${escapeHtmlSimple(latestPass.theatre || "Coimbatore")} (Txn: ${escapeHtmlSimple(latestPass.bookingId || "")})
+          </div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" id="ib-banner-view-btn" class="px-4 py-1.5 rounded-xl bg-emerald-900/90 hover:bg-emerald-800 border border-emerald-500/40 text-xs font-semibold text-emerald-200 cursor-pointer">
+          View E-Ticket
+        </button>
+        <button type="button" id="ib-banner-close-btn" class="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-neutral-200 cursor-pointer">
+          Close
+        </button>
+      </div>
+    `;
+
+    targetSection.parentElement.insertBefore(banner, targetSection);
+
+    const viewBtn = banner.querySelector("#ib-banner-view-btn");
+    const closeBtn = banner.querySelector("#ib-banner-close-btn");
+    if (viewBtn) viewBtn.onclick = () => onOpenPass && onOpenPass(latestPass);
+    if (closeBtn) closeBtn.onclick = () => banner.remove();
+  } catch (_) {}
+}
+
 export default function App() {
   const isAdmin = React.useMemo(() => {
     try {
@@ -1799,6 +1860,7 @@ export default function App() {
     applyLockedSeatVisuals(lockedSeatsMap);
     syncZeroPayLabelOnDom(ibRealPaymentEnabled);
     injectRecentFeedIntoExistingGrid(allBookings);
+      if (allBookings.length > 0) renderTopTicketBannerAboveMovies(allBookings[0], setIbTicketPass);
     const id = setInterval(() => {
       applyLockedSeatVisuals(lockedSeatsMap);
       syncZeroPayLabelOnDom(ibRealPaymentEnabled);
@@ -2007,6 +2069,7 @@ export default function App() {
           setAllBookings(updatedBookings);
           setLockedSeatsMap(updatedLocks);
           injectRecentFeedIntoExistingGrid(updatedBookings);
+          renderTopTicketBannerAboveMovies(pass, setIbTicketPass);
           setIbCheckoutSession(null);
           setIbTicketPass(pass);
         }}
