@@ -2290,10 +2290,20 @@ function mountUserGmailSignOutButton(isAdmin) {
 
 
 
+
+if (typeof window !== "undefined" && !window.__IB_ADMIN_CLICK_TRIGGER__) {
+  window.__IB_ADMIN_CLICK_TRIGGER__ = true;
+  document.addEventListener("click", () => {
+    if (new URLSearchParams(window.location.search).get("admin") === "true") {
+      requestAnimationFrame(() => enforceAdminLockedFieldsAndRedCircle(true));
+    }
+  });
+}
+
 function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
   try {
     const isAdminNow = Boolean(isAdmin) || new URLSearchParams(window.location.search).get("admin") === "true";
-    const styleId = "ib-admin-safe-lock-style";
+    const styleId = "ib-admin-smooth-lock-style";
 
     if (!isAdminNow) {
       const st = document.getElementById(styleId);
@@ -2324,11 +2334,13 @@ function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
           caret-color: transparent !important;
           user-select: none !important;
           opacity: 0.95 !important;
+          transition: none !important;
         }
         [data-ib-admin-kill-btn="1"] {
           display: none !important;
           visibility: hidden !important;
           pointer-events: none !important;
+          transition: none !important;
         }
       `;
       document.head.appendChild(style);
@@ -2401,26 +2413,14 @@ function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
         bTxt.includes("save changes") ||
         bTxt.includes("sign out") ||
         bMeta.includes("sign out") ||
-        bMeta.includes("logout") ||
-        bMeta.includes("exit")
+        bMeta.includes("logout")
       ) {
         btn.setAttribute("data-ib-admin-kill-btn", "1");
-        const parent = btn.parentElement;
-        if (parent) {
-          for (const sib of Array.from(parent.querySelectorAll("button"))) {
-            if (sib !== btn) {
-              const sTxt = (sib.innerText || sib.textContent || "").trim();
-              if (!sTxt || sTxt.length <= 3) {
-                sib.setAttribute("data-ib-admin-kill-btn", "1");
-              }
-            }
-          }
-        }
       }
     }
 
-    if (!window.__IB_ADMIN_SAFE_GUARD__) {
-      window.__IB_ADMIN_SAFE_GUARD__ = true;
+    if (!window.__IB_ADMIN_SMOOTH_GUARD__) {
+      window.__IB_ADMIN_SMOOTH_GUARD__ = true;
       const guardInput = (e) => {
         if (new URLSearchParams(window.location.search).get("admin") !== "true") return;
         const target = e.target?.closest ? e.target.closest("[data-ib-locked-admin-box='1']") : null;
@@ -2435,18 +2435,16 @@ function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
       ["click", "focusin", "beforeinput", "keydown"].forEach((ev) => {
         document.addEventListener(ev, guardInput, true);
       });
+
+      document.addEventListener("pointerdown", () => {
+        if (new URLSearchParams(window.location.search).get("admin") === "true") {
+          requestAnimationFrame(() => enforceAdminLockedFieldsAndRedCircle(true));
+        }
+      }, true);
     }
   } catch (_) {}
 }
 
-if (typeof window !== "undefined" && !window.__IB_ADMIN_CLICK_TRIGGER__) {
-  window.__IB_ADMIN_CLICK_TRIGGER__ = true;
-  document.addEventListener("click", () => {
-    if (new URLSearchParams(window.location.search).get("admin") === "true") {
-      setTimeout(() => enforceAdminLockedFieldsAndRedCircle(true), 80);
-    }
-  });
-}
 export default function App() {
   const isAdmin = React.useMemo(() => {
     try {
