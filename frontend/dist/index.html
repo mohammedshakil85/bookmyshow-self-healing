@@ -10,13 +10,14 @@
   <body class="bg-zinc-950 text-white">
     <div id="root"></div>
   
+
 <!-- IB_USER_PANEL_AUTH_START -->
 <script>
 (function () {
-  if (window.__IB_USER_SIGNOUT_FIXED__) return;
-  window.__IB_USER_SIGNOUT_FIXED__ = true;
+  if (window.__IB_VIDEO_FLOW_SYNC__) return;
+  window.__IB_VIDEO_FLOW_SYNC__ = true;
 
-  function isAdminMode() {
+  function isAdminRoute() {
     try {
       return new URLSearchParams(window.location.search).get("admin") === "true";
     } catch (_) {
@@ -24,8 +25,8 @@
     }
   }
 
-  function cleanName(str) {
-    var local = String(str || "").split("@")[0] || "";
+  function extractCleanName(emailStr) {
+    var local = String(emailStr || "").split("@")[0] || "";
     var parts = local
       .replace(/\d+/g, " ")
       .replace(/[._-]+/g, " ")
@@ -37,115 +38,183 @@
     return parts.map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(); }).join(" ");
   }
 
-  function fillInputs(email, name) {
-    var inputs = Array.prototype.slice.call(document.querySelectorAll("input, textarea"));
-    for (var i = 0; i < inputs.length; i++) {
-      var inp = inputs[i];
-      if (!inp || (inp.closest && inp.closest("[data-admin-panel='true']"))) continue;
-      var meta = ((inp.type || "") + " " + (inp.placeholder || "") + " " + ((inp.parentElement && inp.parentElement.innerText) || "")).toLowerCase();
-      if (email && (inp.type === "email" || /email|mail|@gmail/i.test(meta)) && inp.value !== email) {
-        var s1 = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
-        if (s1 && s1.set) s1.set.call(inp, email); else inp.value = email;
-        inp.dispatchEvent(new Event("input", { bubbles: true }));
-        inp.dispatchEvent(new Event("change", { bubbles: true }));
-      } else if (name && /full name|your name|enter your name|\bname\b/i.test(meta) && !/upi|city|search/i.test(meta) && inp.value !== name) {
-        var s2 = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
-        if (s2 && s2.set) s2.set.call(inp, name); else inp.value = name;
-        inp.dispatchEvent(new Event("input", { bubbles: true }));
-        inp.dispatchEvent(new Event("change", { bubbles: true }));
-      }
+  function decodeJwtPayload(cred) {
+    try {
+      if (!cred || typeof cred !== "string") return null;
+      var seg = cred.split(".")[1];
+      if (!seg) return null;
+      var norm = seg.replace(/-/g, "+").replace(/_/g, "/");
+      return JSON.parse(decodeURIComponent(escape(window.atob(norm))));
+    } catch (_) {
+      return null;
     }
   }
 
-  function logoutAndReset() {
+  function hookGisLogin() {
     try {
-      if (window.google && window.google.accounts && window.google.accounts.id && window.google.accounts.id.disableAutoSelect) {
-        window.google.accounts.id.disableAutoSelect();
+      var gisId = window.google && window.google.accounts && window.google.accounts.id;
+      if (gisId && typeof gisId.initialize === "function" && !gisId.__ibVideoFlowHooked) {
+        gisId.__ibVideoFlowHooked = true;
+        var origInit = gisId.initialize.bind(gisId);
+        gisId.initialize = function (cfg) {
+          var nextCfg = Object.assign({}, cfg);
+          var origCb = cfg && cfg.callback;
+          nextCfg.callback = function (resp) {
+            try {
+              if (!isAdminRoute() && resp && resp.credential) {
+                var payload = decodeJwtPayload(resp.credential);
+                var em = String((payload && payload.email) || "").trim().toLowerCase();
+                if (em && em.indexOf("@") !== -1) {
+                  var nm = extractCleanName(em) || String((payload && payload.name) || "").replace(/\d+/g, "").trim() || em;
+                  var usr = { email: em, name: nm };
+                  localStorage.setItem("ib_google_user", JSON.stringify(usr));
+                  localStorage.setItem("ib_user_profile", JSON.stringify(usr));
+                  runFlowSync();
+                }
+              }
+            } catch (_) {}
+            if (typeof origCb === "function") return origCb.apply(this, arguments);
+          };
+          return origInit(nextCfg);
+        };
       }
     } catch (_) {}
+  }
+
+  function getActiveUser() {
+    var keys = ["ib_google_user", "ib_user_profile", "google_user", "ib_auth_user", "ib_active_user"];
+    for (var i = 0; i < keys.length; i++) {
+      try {
+        var raw = localStorage.getItem(keys[i]);
+        if (!raw) continue;
+        var parsed = JSON.parse(raw);
+        var em = String((parsed && (parsed.email || (parsed.user && parsed.user.email))) || "").trim().toLowerCase();
+        if (em && em.indexOf("@") !== -1) {
+          var nm = extractCleanName(em) || String((parsed && parsed.name) || "").replace(/\d+/g, "").trim() || em;
+          return { email: em, name: nm };
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  function setNativeVal(el, val) {
+    try {
+      if (!el || el.value === val) return;
+      var proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      var desc = Object.getOwnPropertyDescriptor(proto, "value");
+      if (desc && typeof desc.set === "function") desc.set.call(el, val);
+      else el.value = val;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    } catch (_) {}
+  }
+
+  function performFullUserSignOut(emailHint) {
+    try {
+      if (window.google && window.google.accounts && window.google.accounts.id) {
+        if (typeof window.google.accounts.id.disableAutoSelect === "function") {
+          window.google.accounts.id.disableAutoSelect();
+        }
+        if (emailHint && typeof window.google.accounts.id.revoke === "function") {
+          window.google.accounts.id.revoke(emailHint, function () {});
+        }
+      }
+    } catch (_) {}
+
     ["ib_google_user", "google_user", "ib_user_profile", "ib_auth_user", "user_profile", "logged_in_user", "gis_credential", "ib_active_user"].forEach(function (k) {
-      try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (_) {}
+      try {
+        localStorage.removeItem(k);
+        sessionStorage.removeItem(k);
+      } catch (_) {}
     });
+
+    try {
+      for (var i = localStorage.length - 1; i >= 0; i--) {
+        var k = localStorage.key(i);
+        if (!k) continue;
+        if (/admin|locked_seats|all_bookings|real_payment|merchant_upi/i.test(k)) continue;
+        if (/user|profile|auth|google|session|login/i.test(k)) {
+          localStorage.removeItem(k);
+        }
+      }
+    } catch (_) {}
+
+    var dBtn = document.getElementById("ib-video-drawer-signout");
+    if (dBtn) dBtn.remove();
+    var hBtn = document.getElementById("ib-video-header-signout");
+    if (hBtn) hBtn.remove();
+
     window.location.replace(window.location.origin + window.location.pathname);
   }
 
-  function syncUserSignOut() {
+  function runFlowSync() {
     try {
-      if (isAdminMode()) return;
+      if (isAdminRoute()) return;
+      hookGisLogin();
 
-      var userEmail = "";
-      var userName = "";
-      var keys = ["ib_google_user", "ib_user_profile", "google_user", "ib_auth_user", "ib_active_user"];
-      for (var i = 0; i < keys.length; i++) {
-        try {
-          var raw = localStorage.getItem(keys[i]);
-          if (!raw) continue;
-          var parsed = JSON.parse(raw);
-          var em = String((parsed && (parsed.email || (parsed.user && parsed.user.email))) || "").trim().toLowerCase();
-          if (em && em.indexOf("@") !== -1) {
-            userEmail = em;
-            userName = cleanName(em) || String((parsed && parsed.name) || "").replace(/\d+/g, "").trim();
-            break;
-          }
-        } catch (_) {}
+      var user = getActiveUser();
+      var drawerBtnId = "ib-video-drawer-signout";
+      var headerBtnId = "ib-video-header-signout";
+
+      if (!user) {
+        var oldD = document.getElementById(drawerBtnId);
+        if (oldD) oldD.remove();
+        var oldH = document.getElementById(headerBtnId);
+        if (oldH) oldH.remove();
+        return;
       }
 
-      if (userEmail || userName) {
-        fillInputs(userEmail, userName);
+      localStorage.setItem("ib_user_profile", JSON.stringify(user));
+      localStorage.setItem("ib_google_user", JSON.stringify(user));
+
+      // Fill profile inputs with Gmail ID and digit-free Name
+      var inputs = Array.prototype.slice.call(document.querySelectorAll("input, textarea"));
+      for (var i = 0; i < inputs.length; i++) {
+        var inp = inputs[i];
+        if (!inp || (inp.closest && inp.closest("[data-admin-panel='true']"))) continue;
+        var meta = ((inp.type || "") + " " + (inp.placeholder || "") + " " + ((inp.parentElement && inp.parentElement.innerText) || "")).toLowerCase();
+        if (inp.type === "email" || /email|mail|@gmail/i.test(meta)) {
+          setNativeVal(inp, user.email);
+        } else if (/full name|your name|enter your name|\bname\b/i.test(meta) && !/upi|city|search/i.test(meta)) {
+          setNativeVal(inp, user.name);
+        }
       }
 
-      var btns = Array.prototype.slice.call(document.querySelectorAll("button"));
-      var profileBtn = null;
+      // Place "Sign out" button at bottom of open profile drawer/menu (just like video 00:14-00:18)
+      var btns = Array.prototype.slice.call(document.querySelectorAll("button, [role='button']"));
+      var drawerAnchor = null;
       for (var b = 0; b < btns.length; b++) {
         var el = btns[b];
-        if (!el || el.id === "ib-user-top-signout-btn" || el.id === "ib-user-drawer-signout-btn") continue;
-        var r = el.getBoundingClientRect();
-        var t = (el.innerText || el.textContent || "").trim();
-        if (r.top >= 0 && r.top < 120 && r.left > 600 && r.height >= 24 && r.height <= 70 && t.length >= 1 && t.length <= 45 && !/search|cities|all|log\s*in|sign\s*out/i.test(t)) {
-          profileBtn = el;
-          break;
+        if (!el || el.id === drawerBtnId || el.id === headerBtnId) continue;
+        var txt = (el.innerText || el.textContent || "").trim();
+        if (/accounts & settings|save profile|your orders|my stored tickets/i.test(txt)) {
+          drawerAnchor = el;
         }
       }
-
-      if (profileBtn && !document.getElementById("ib-user-top-signout-btn")) {
-        var hBtn = document.createElement("button");
-        hBtn.type = "button";
-        hBtn.id = "ib-user-top-signout-btn";
-        hBtn.textContent = "Sign Out";
-        hBtn.style.cssText = "display:inline-flex;align-items:center;justify-content:center;margin-left:8px;padding:7px 13px;border-radius:10px;font-size:12px;font-weight:700;color:#fca5a5;background:#7f1d1d;border:1px solid #f87171;cursor:pointer;white-space:nowrap;flex-shrink:0;z-index:50;";
-        hBtn.addEventListener("click", function (e) {
-          e.preventDefault();
-          e.stopPropagation();
-          logoutAndReset();
+      if (drawerAnchor && !document.getElementById(drawerBtnId)) {
+        var dBtn = document.createElement("button");
+        dBtn.type = "button";
+        dBtn.id = drawerBtnId;
+        dBtn.textContent = "Sign out";
+        dBtn.style.cssText =
+          "display:flex;align-items:center;justify-content:center;width:100%;margin-top:12px;padding:10px 14px;border-radius:10px;font-size:13px;font-weight:700;color:#e11d48;background:#ffffff;border:1px solid #fecdd3;cursor:pointer;";
+        dBtn.addEventListener("click", function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          performFullUserSignOut(user.email);
         });
-        profileBtn.insertAdjacentElement("afterend", hBtn);
-      }
-
-      for (var s = 0; s < btns.length; s++) {
-        if (/save profile/i.test((btns[s].innerText || btns[s].textContent || "").trim()) && !document.getElementById("ib-user-drawer-signout-btn")) {
-          var dBtn = document.createElement("button");
-          dBtn.type = "button";
-          dBtn.id = "ib-user-drawer-signout-btn";
-          dBtn.textContent = "Sign Out";
-          dBtn.style.cssText = "display:flex;align-items:center;justify-content:center;margin-top:10px;width:100%;padding:10px 14px;border-radius:12px;font-size:13px;font-weight:700;color:#fca5a5;background:#7f1d1d;border:1px solid #f87171;cursor:pointer;";
-          dBtn.addEventListener("click", function (e) {
-            e.preventDefault();
-            e.stopPropagation();
-            logoutAndReset();
-          });
-          btns[s].insertAdjacentElement("afterend", dBtn);
-          break;
-        }
+        drawerAnchor.insertAdjacentElement("afterend", dBtn);
       }
     } catch (_) {}
   }
 
-  if (!isAdminMode()) {
-    setInterval(syncUserSignOut, 300);
+  if (!isAdminRoute()) {
+    setInterval(runFlowSync, 300);
     if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", syncUserSignOut);
+      document.addEventListener("DOMContentLoaded", runFlowSync);
     } else {
-      syncUserSignOut();
+      runFlowSync();
     }
   }
 })();
