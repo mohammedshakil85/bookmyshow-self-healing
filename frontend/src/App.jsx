@@ -2448,12 +2448,11 @@ function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
 
 
 
+
+
 function syncUserPageInlineAuth() {
   try {
     if (new URLSearchParams(window.location.search).get("admin") === "true") return;
-
-    const oldFixed = document.getElementById("ib-user-page-google-bar");
-    if (oldFixed) oldFixed.remove();
 
     const cleanNameFromEmail = (em) => {
       const prefix = String(em || "").split("@")[0] || "";
@@ -2468,7 +2467,7 @@ function syncUserPageInlineAuth() {
       return words.map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(" ");
     };
 
-    const setInputValue = (el, val) => {
+    const setFieldVal = (el, val) => {
       try {
         const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
         const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
@@ -2494,6 +2493,34 @@ function syncUserPageInlineAuth() {
       } catch (_) {}
     }
 
+    const doLogout = (e) => {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      try {
+        window.google?.accounts?.id?.disableAutoSelect?.();
+        if (signedUser?.email) {
+          window.google?.accounts?.id?.revoke?.(signedUser.email, () => {});
+        }
+      } catch (_) {}
+      for (const k of [
+        "ib_google_user",
+        "ib_user_profile",
+        "google_user",
+        "ib_auth_user",
+        "user_profile",
+        "logged_in_user",
+        "gis_credential"
+      ]) {
+        try {
+          localStorage.removeItem(k);
+          sessionStorage.removeItem(k);
+        } catch (_) {}
+      }
+      window.location.reload();
+    };
+
     if (signedUser) {
       for (const inp of Array.from(document.querySelectorAll("input, textarea"))) {
         if (!inp || inp.closest("[data-admin-panel='true']")) continue;
@@ -2504,57 +2531,51 @@ function syncUserPageInlineAuth() {
         const info = `${t} ${p} ${l} ${wrap}`;
 
         if (t === "email" || /email|mail|@gmail/i.test(info)) {
-          if (inp.value !== signedUser.email) setInputValue(inp, signedUser.email);
+          if (inp.value !== signedUser.email) setFieldVal(inp, signedUser.email);
         } else if (/full name|your name|enter your name|\bname\b/i.test(info) && !/upi|city|search/i.test(info)) {
-          if (inp.value !== signedUser.name) setInputValue(inp, signedUser.name);
+          if (inp.value !== signedUser.name) setFieldVal(inp, signedUser.name);
         }
       }
-    }
 
-    const existingBtn = document.getElementById("ib-inline-user-signout-btn");
-    if (!signedUser) {
-      if (existingBtn) existingBtn.remove();
-      return;
-    }
-
-    const headerProfileBtn = Array.from(document.querySelectorAll("header button, nav button, button")).find((b) => {
-      if (!b || b.id === "ib-inline-user-signout-btn") return false;
-      const r = b.getBoundingClientRect();
-      const txt = (b.innerText || b.textContent || "").trim();
-      return r.top >= 0 && r.top < 110 && r.height >= 26 && r.height <= 64 && txt.length >= 2 && txt.length <= 36 && !/search|cities|movies|events|sports|stream|premieres|sign\s*out/i.test(txt);
-    });
-
-    if (headerProfileBtn && !document.getElementById("ib-inline-user-signout-btn")) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.id = "ib-inline-user-signout-btn";
-      btn.textContent = "Sign Out";
-      btn.style.marginLeft = "8px";
-      btn.style.padding = "6px 11px";
-      btn.style.borderRadius = "9px";
-      btn.style.fontSize = "12px";
-      btn.style.fontWeight = "700";
-      btn.style.color = "#fca5a5";
-      btn.style.background = "rgba(127,29,29,0.75)";
-      btn.style.border = "1px solid rgba(248,113,113,0.45)";
-      btn.style.cursor = "pointer";
-      btn.style.whiteSpace = "nowrap";
-      btn.onclick = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        try {
-          window.google?.accounts?.id?.disableAutoSelect?.();
-          window.google?.accounts?.id?.revoke?.(signedUser.email, () => {});
-        } catch (_) {}
-        for (const k of ["ib_google_user", "ib_user_profile", "google_user", "ib_auth_user", "user_profile", "logged_in_user", "gis_credential"]) {
-          try {
-            localStorage.removeItem(k);
-            sessionStorage.removeItem(k);
-          } catch (_) {}
+      // 1. Place Sign Out button right beside top profile button when signed in
+      if (!document.getElementById("ib-user-header-signout")) {
+        const profileBtn = Array.from(document.querySelectorAll("button")).find((b) => {
+          if (!b || b.id === "ib-user-header-signout" || b.id === "ib-user-drawer-signout") return false;
+          const rect = b.getBoundingClientRect();
+          const txt = (b.innerText || b.textContent || "").trim();
+          return rect.top >= 0 && rect.top < 120 && rect.right > 500 && txt.length >= 2 && txt.length <= 40 && !/search|cities|all/i.test(txt);
+        });
+        if (profileBtn) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.id = "ib-user-header-signout";
+          btn.textContent = "Sign Out";
+          btn.style.cssText = "margin-left:8px;padding:6px 11px;border-radius:9px;font-size:12px;font-weight:700;color:#fca5a5;background:rgba(127,29,29,0.85);border:1px solid rgba(248,113,113,0.5);cursor:pointer;white-space:nowrap;";
+          btn.onclick = doLogout;
+          profileBtn.insertAdjacentElement("afterend", btn);
         }
-        window.location.reload();
-      };
-      headerProfileBtn.insertAdjacentElement("afterend", btn);
+      }
+
+      // 2. Also place Sign Out button inside user profile drawer ("Personal Details" / "Save Profile")
+      if (!document.getElementById("ib-user-drawer-signout")) {
+        const saveBtn = Array.from(document.querySelectorAll("button")).find((b) =>
+          /save profile/i.test((b.innerText || b.textContent || "").trim())
+        );
+        if (saveBtn) {
+          const dBtn = document.createElement("button");
+          dBtn.type = "button";
+          dBtn.id = "ib-user-drawer-signout";
+          dBtn.textContent = "Sign Out";
+          dBtn.style.cssText = "margin-top:10px;width:100%;padding:10px 14px;border-radius:12px;font-size:13px;font-weight:700;color:#fca5a5;background:rgba(127,29,29,0.55);border:1px solid rgba(248,113,113,0.45);cursor:pointer;";
+          dBtn.onclick = doLogout;
+          saveBtn.insertAdjacentElement("afterend", dBtn);
+        }
+      }
+    } else {
+      const hb = document.getElementById("ib-user-header-signout");
+      if (hb) hb.remove();
+      const db = document.getElementById("ib-user-drawer-signout");
+      if (db) db.remove();
     }
   } catch (_) {}
 }
