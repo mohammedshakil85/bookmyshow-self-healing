@@ -2656,6 +2656,66 @@ function syncUserPageInlineAuth() {
 
 
 
+// [IB_UNIFIED_USER_FLOW_START]
+function syncUnifiedUserHeaderAndDrawer(isAdmin, currentUser, onLogoutUser) {
+  try {
+    if (isAdmin || new URLSearchParams(window.location.search).get("admin") === "true") return;
+
+    const existingDrawerOut = document.getElementById("ib-drawer-signout-action");
+    const existingTopOut = document.getElementById("ib-user-gmail-signout-host");
+
+    const activeEmail = String(currentUser?.email || "").trim().toLowerCase();
+    const cleanName =
+      (activeEmail && typeof deriveNameFromEmailPrefix === "function" ? deriveNameFromEmailPrefix(activeEmail) : "") ||
+      String(currentUser?.name || "").replace(/\d+/g, "").trim();
+
+    if (!activeEmail) {
+      if (existingDrawerOut) existingDrawerOut.remove();
+      if (existingTopOut) existingTopOut.remove();
+      return;
+    }
+
+    const displayLabel = cleanName || activeEmail.split("@")[0];
+
+    // Sync top-right profile button text cleanly & remove stray red numeric badges next to it
+    const headerBtns = Array.from(document.querySelectorAll("header button, nav button, button"));
+    for (const b of headerBtns) {
+      if (!b || b.offsetParent === null) continue;
+      const r = b.getBoundingClientRect();
+      if (r.top < 0 || r.top > 72 || r.left < window.innerWidth * 0.65) continue;
+      const txt = (b.innerText || "").trim();
+      if (!txt || /all cities|turn payment|admin:/i.test(txt)) continue;
+      if (/^\d+$/.test(txt)) {
+        b.style.setProperty("display", "none", "important");
+      }
+    }
+
+    // Inject Sign Out button inside open profile drawer right below Save Profile
+    const saveBtn = Array.from(document.querySelectorAll("button")).find((b) =>
+      /^save profile$/i.test((b.innerText || b.textContent || "").trim())
+    );
+    if (saveBtn && !document.getElementById("ib-drawer-signout-action")) {
+      const signOutBtn = document.createElement("button");
+      signOutBtn.type = "button";
+      signOutBtn.id = "ib-drawer-signout-action";
+      signOutBtn.textContent = "Sign Out";
+      signOutBtn.style.cssText =
+        "margin-top:10px;width:100%;padding:10px 14px;border-radius:12px;font-size:13px;font-weight:700;color:#fca5a5;background:rgba(127,29,29,0.65);border:1px solid rgba(248,113,113,0.55);cursor:pointer;";
+      signOutBtn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof onLogoutUser === "function") onLogoutUser();
+        saveActiveUser(null);
+        window.location.replace(window.location.origin + window.location.pathname);
+      };
+      saveBtn.insertAdjacentElement("afterend", signOutBtn);
+    }
+
+    void displayLabel;
+  } catch (_) {}
+}
+// [IB_UNIFIED_USER_FLOW_END]
+
 export default function App() {
   
   const isAdmin = React.useMemo(() => {
@@ -2714,6 +2774,10 @@ export default function App() {
     syncZeroPayLabelOnDom(ibRealPaymentEnabled);
     injectRecentFeedIntoExistingGrid(allBookings);
       syncNativeProfileAndDrawerState(isAdmin, currentUser);
+      syncUnifiedUserHeaderAndDrawer(isAdmin, currentUser, () => {
+        setCurrentUser(null);
+        saveActiveUser(null);
+      });
     removeSreHealthBadgeEverywhere();
     mountPaymentToggleInsideAdminSreBar(isAdmin);
       sanitizeUserPaymentDisabledNotice(isAdmin);
