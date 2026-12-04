@@ -2439,6 +2439,14 @@ function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
   } catch (_) {}
 }
 
+if (typeof window !== "undefined" && !window.__IB_ADMIN_CLICK_TRIGGER__) {
+  window.__IB_ADMIN_CLICK_TRIGGER__ = true;
+  document.addEventListener("click", () => {
+    if (new URLSearchParams(window.location.search).get("admin") === "true") {
+      setTimeout(() => enforceAdminLockedFieldsAndRedCircle(true), 80);
+    }
+  });
+}
 export default function App() {
   const isAdmin = React.useMemo(() => {
     try {
