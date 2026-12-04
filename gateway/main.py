@@ -52,7 +52,7 @@ async def lifespan(app: FastAPI):
     app.state.client = httpx.AsyncClient(timeout=3.0)
     app.state.redis = fakeredis.FakeRedis(decode_responses=True)
     app.state.limiter = RateLimiter(app.state.redis)
-    app.state.cb = CircuitBreaker(app.state.redis, failure_threshold=3, recovery_timeout=20)
+    app.state.cb = CircuitBreaker(app.state.redis, failure_threshold=3, recovery_timeout=5)
     app.state.rca_task = asyncio.create_task(listen_incident_stream(app.state.redis))
     app.state.heal_task = asyncio.create_task(auto_heal_watchdog(app))
     yield
