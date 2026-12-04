@@ -138,9 +138,7 @@ export default function AdminPaymentGate({
     } catch (_) {}
   };
 
-  // Login modal state (Google / Email / Mobile)
-  const [loginTab, setLoginTab] = React.useState("EMAIL");
-  const [loginName, setLoginName] = React.useState("");
+  const [loginTab, setLoginTab] = React.useState("GOOGLE");
   const [loginEmail, setLoginEmail] = React.useState("");
   const [loginPhone, setLoginPhone] = React.useState("");
   const [loginError, setLoginError] = React.useState("");
@@ -429,21 +427,33 @@ export default function AdminPaymentGate({
     }
   };
 
+  const handleGoogleSignIn = () => {
+    setLoginError("");
+    const googleAccount = {
+      provider: "Google",
+      name: "Google Member",
+      email: "member.google@gmail.com",
+      phone: "",
+      key: "member.google@gmail.com"
+    };
+    onLoginUser && onLoginUser(googleAccount);
+  };
+
   const handleLoginSubmit = (e) => {
     e.preventDefault();
     setLoginError("");
     if (loginTab === "EMAIL") {
       if (!loginEmail.trim() || !loginEmail.includes("@")) {
-        setLoginError("Enter a valid Email ID to login.");
+        setLoginError("Enter a valid Email ID.");
         return;
       }
       const cleanEmail = loginEmail.trim().toLowerCase();
       onLoginUser &&
         onLoginUser({
           provider: "Email",
-          name: loginName.trim() || cleanEmail.split("@")[0],
+          name: cleanEmail.split("@")[0],
           email: cleanEmail,
-          phone: loginPhone.trim(),
+          phone: "",
           key: cleanEmail
         });
       return;
@@ -451,31 +461,18 @@ export default function AdminPaymentGate({
     if (loginTab === "MOBILE") {
       const digits = loginPhone.replace(/\D/g, "");
       if (digits.length < 10) {
-        setLoginError("Enter a valid 10-digit Mobile Number to login.");
+        setLoginError("Enter a valid 10-digit Mobile Number.");
         return;
       }
       onLoginUser &&
         onLoginUser({
           provider: "Mobile",
-          name: loginName.trim() || `User ${digits.slice(-4)}`,
-          email: loginEmail.trim().toLowerCase(),
+          name: `User ${digits.slice(-4)}`,
+          email: "",
           phone: digits,
           key: digits
         });
     }
-  };
-
-  const handleGoogleQuickLogin = () => {
-    setLoginError("");
-    const cleanEmail = (loginEmail.trim() || "user.google@gmail.com").toLowerCase();
-    onLoginUser &&
-      onLoginUser({
-        provider: "Google",
-        name: loginName.trim() || "Google User",
-        email: cleanEmail,
-        phone: loginPhone.trim(),
-        key: cleanEmail
-      });
   };
 
   const downloadVisualTicketPng = async (pass) => {
@@ -612,152 +609,120 @@ export default function AdminPaymentGate({
 
   return (
     <>
-      {/* TOP BAR LOGIN / USER BADGE (NO LOGIN WALL FOR ADMIN) */}
-      <div className="fixed top-3 right-4 z-40 flex items-center gap-2">
-        {isAdmin ? (
-          <span className="px-3 py-1 rounded-full bg-rose-600/90 text-white text-[11px] font-bold shadow-lg">
-            Admin: {LOCKED_ADMIN.name} (Locked)
-          </span>
-        ) : currentUser ? (
-          <div className="flex items-center gap-2 rounded-full bg-neutral-950/95 border border-white/20 px-3 py-1 text-[11px] text-white shadow-xl">
-            <span className="font-semibold text-emerald-300 truncate max-w-[150px]">
-              {currentUser.name} ({currentUser.email || currentUser.phone})
-            </span>
+      {/* CLEAN MINIMAL HEADER ACTION (ONLY FOR NON-ADMIN USERS) */}
+      {!isAdmin && (
+        <div className="fixed top-3.5 right-4 z-40">
+          {currentUser ? (
             <button
               type="button"
               onClick={onLogoutUser}
-              className="text-rose-400 hover:text-rose-300 font-bold cursor-pointer"
+              className="px-3 py-1 rounded-lg bg-neutral-900/90 hover:bg-neutral-800 border border-white/15 text-[11px] font-semibold text-neutral-200 cursor-pointer"
             >
-              Logout
+              Sign out ({currentUser.name})
             </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={onOpenLoginModal}
-            className="px-3.5 py-1.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-xl cursor-pointer"
-          >
-            Login (Google / Email / Mobile)
-          </button>
-        )}
-      </div>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenLoginModal}
+              className="px-3.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white shadow cursor-pointer"
+            >
+              Sign in
+            </button>
+          )}
+        </div>
+      )}
 
-      {/* USER LOGIN MODAL (GOOGLE / EMAIL / MOBILE) */}
+      {/* CLEAN USER LOGIN MODAL (TRIGGERED BEFORE PAYMENT / ON SIGN IN) */}
       {showLoginModal && !isAdmin && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm rounded-3xl bg-neutral-950 border border-white/15 p-5 text-neutral-100 shadow-2xl space-y-4">
+          <div className="w-full max-w-xs rounded-2xl bg-neutral-950 border border-white/15 p-5 text-neutral-100 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
-              <div>
-                <div className="text-base font-extrabold text-white">InstantShow User Login</div>
-                <div className="text-[11px] text-neutral-400">View your personal bookings & tickets</div>
-              </div>
+              <div className="text-sm font-extrabold text-white">Sign in to InstantShow</div>
               <button
                 type="button"
                 onClick={onCloseLoginModal}
-                className="text-neutral-400 hover:text-white text-sm px-2 py-1 cursor-pointer"
+                className="text-neutral-400 hover:text-white text-sm px-1.5 cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-1.5 text-[11px]">
-              {[
-                { id: "GOOGLE", label: "Google" },
-                { id: "EMAIL", label: "Email ID" },
-                { id: "MOBILE", label: "Mobile No" }
-              ].map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => {
-                    setLoginTab(t.id);
-                    setLoginError("");
-                  }}
-                  className={
-                    loginTab === t.id
-                      ? "py-2 rounded-xl bg-rose-600 text-white font-bold cursor-pointer"
-                      : "py-2 rounded-xl bg-white/5 hover:bg-white/10 text-neutral-300 cursor-pointer"
-                  }
-                >
-                  {t.label}
-                </button>
-              ))}
+            <button
+              type="button"
+              onClick={handleGoogleSignIn}
+              className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 shadow cursor-pointer"
+            >
+              <span>G</span>
+              <span>Sign in with Google</span>
+            </button>
+
+            <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => {
+                  setLoginTab("EMAIL");
+                  setLoginError("");
+                }}
+                className={
+                  loginTab === "EMAIL"
+                    ? "py-1.5 rounded-lg bg-white/15 text-white font-semibold cursor-pointer"
+                    : "py-1.5 rounded-lg bg-white/5 text-neutral-400 cursor-pointer"
+                }
+              >
+                Email
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoginTab("MOBILE");
+                  setLoginError("");
+                }}
+                className={
+                  loginTab === "MOBILE"
+                    ? "py-1.5 rounded-lg bg-white/15 text-white font-semibold cursor-pointer"
+                    : "py-1.5 rounded-lg bg-white/5 text-neutral-400 cursor-pointer"
+                }
+              >
+                Mobile
+              </button>
             </div>
 
-            {loginTab === "GOOGLE" ? (
-              <div className="space-y-3 text-xs">
-                <div>
-                  <label className="text-neutral-300 block mb-1">Google Account Email</label>
-                  <input
-                    type="email"
-                    value={loginEmail}
-                    onChange={(e) => setLoginEmail(e.target.value)}
-                    placeholder="yourname@gmail.com"
-                    className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
-                  />
-                </div>
-                <div>
-                  <label className="text-neutral-300 block mb-1">Display Name (Optional)</label>
-                  <input
-                    type="text"
-                    value={loginName}
-                    onChange={(e) => setLoginName(e.target.value)}
-                    placeholder="Your Name"
-                    className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
-                  />
-                </div>
-                {loginError && <div className="text-rose-400 text-xs">{loginError}</div>}
-                <button
-                  type="button"
-                  onClick={handleGoogleQuickLogin}
-                  className="w-full py-2.5 rounded-xl bg-white text-slate-950 font-extrabold hover:bg-slate-200 cursor-pointer"
-                >
-                  Continue with Google
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleLoginSubmit} className="space-y-3 text-xs">
-                <div>
-                  <label className="text-neutral-300 block mb-1">Your Name</label>
-                  <input
-                    type="text"
-                    value={loginName}
-                    onChange={(e) => setLoginName(e.target.value)}
-                    placeholder="Enter your name"
-                    className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
-                  />
-                </div>
-                {loginTab === "EMAIL" ? (
-                  <div>
-                    <label className="text-neutral-300 block mb-1">Email ID *</label>
-                    <input
-                      type="email"
-                      required
-                      value={loginEmail}
-                      onChange={(e) => setLoginEmail(e.target.value)}
-                      placeholder="user@example.com"
-                      className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
-                    />
-                  </div>
-                ) : (
-                  <div>
-                    <label className="text-neutral-300 block mb-1">Mobile Number *</label>
-                    <input
-                      type="tel"
-                      required
-                      value={loginPhone}
-                      onChange={(e) => setLoginPhone(e.target.value)}
-                      placeholder="9876543210"
-                      className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
-                    />
-                  </div>
-                )}
-                {loginError && <div className="text-rose-400 text-xs">{loginError}</div>}
+            {loginTab === "EMAIL" && (
+              <form onSubmit={handleLoginSubmit} className="space-y-2.5 text-xs">
+                <input
+                  type="email"
+                  required
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  placeholder="Enter email address"
+                  className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
+                />
+                {loginError && <div className="text-rose-400 text-[11px]">{loginError}</div>}
                 <button
                   type="submit"
-                  className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer"
+                  className="w-full py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer"
                 >
-                  Login to InstantShow
+                  Continue with Email
+                </button>
+              </form>
+            )}
+
+            {loginTab === "MOBILE" && (
+              <form onSubmit={handleLoginSubmit} className="space-y-2.5 text-xs">
+                <input
+                  type="tel"
+                  required
+                  value={loginPhone}
+                  onChange={(e) => setLoginPhone(e.target.value)}
+                  placeholder="Enter 10-digit mobile number"
+                  className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
+                />
+                {loginError && <div className="text-rose-400 text-[11px]">{loginError}</div>}
+                <button
+                  type="submit"
+                  className="w-full py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer"
+                >
+                  Continue with Mobile
                 </button>
               </form>
             )}
@@ -765,9 +730,9 @@ export default function AdminPaymentGate({
         </div>
       )}
 
-      {/* ADMIN FLOATING PANEL (LOCKED IDENTITY: Mohammed Shakil / mohammedshakil8584@gmail.com / 7904814871) */}
+      {/* CLEAN ADMIN PAYMENT TOGGLE BAR (NO PERSONAL IDENTITY DISPLAYED ON UI) */}
       {isAdmin && (
-        <div className="fixed bottom-16 right-4 z-50 flex flex-col gap-2 rounded-2xl bg-neutral-950/95 border border-white/20 p-3 text-xs text-white shadow-2xl w-72 max-w-[92vw]">
+        <div className="fixed bottom-16 right-4 z-50 flex flex-col gap-2 rounded-2xl bg-neutral-950/95 border border-white/15 p-3 text-xs text-white shadow-2xl w-64 max-w-[90vw]">
           <div className="flex items-center justify-between gap-2">
             <span
               className={
@@ -783,18 +748,12 @@ export default function AdminPaymentGate({
               onClick={onToggle}
               className={
                 enabled
-                  ? "px-3 py-1 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold transition cursor-pointer"
-                  : "px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition cursor-pointer"
+                  ? "px-2.5 py-1 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold transition cursor-pointer"
+                  : "px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition cursor-pointer"
               }
             >
               {enabled ? "Turn Payment OFF" : "Turn Payment ON"}
             </button>
-          </div>
-
-          <div className="rounded-lg bg-neutral-900/90 border border-white/10 px-2.5 py-1.5 text-[11px] space-y-0.5">
-            <div className="font-bold text-white">{LOCKED_ADMIN.name}</div>
-            <div className="text-neutral-300">{LOCKED_ADMIN.email}</div>
-            <div className="text-emerald-300 font-mono">{LOCKED_ADMIN.phone}</div>
           </div>
 
           <div className="space-y-1">
@@ -902,70 +861,38 @@ export default function AdminPaymentGate({
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-              <div>
-                <label className="text-neutral-300 block mb-1">Full Name</label>
-                <input
-                  type="text"
-                  readOnly={isAdmin}
-                  disabled={isAdmin}
-                  value={isAdmin ? LOCKED_ADMIN.name : customerName}
-                  onChange={(e) => {
-                    if (isAdmin) return;
-                    setCustomerName(e.target.value);
-                    persistPerUserContact(e.target.value, customerEmail, customerPhone);
-                  }}
-                  placeholder="Your Name"
-                  className={
-                    isAdmin
-                      ? "w-full rounded-xl bg-neutral-900/60 border border-white/10 px-3 py-2 text-neutral-300 cursor-not-allowed"
-                      : "w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
-                  }
-                />
+            {!isAdmin && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                <div>
+                  <label className="text-neutral-300 block mb-1">Email ID (Auto E-Ticket) *</label>
+                  <input
+                    type="email"
+                    required
+                    value={customerEmail}
+                    onChange={(e) => {
+                      setCustomerEmail(e.target.value);
+                      persistPerUserContact(customerName, e.target.value, customerPhone);
+                    }}
+                    placeholder="guest@example.com"
+                    className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-neutral-300 block mb-1">Mobile / WhatsApp Number *</label>
+                  <input
+                    type="tel"
+                    required
+                    value={customerPhone}
+                    onChange={(e) => {
+                      setCustomerPhone(e.target.value);
+                      persistPerUserContact(customerName, customerEmail, e.target.value);
+                    }}
+                    placeholder="9876543210"
+                    className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="text-neutral-300 block mb-1">Email ID (Auto E-Ticket) *</label>
-                <input
-                  type="email"
-                  required
-                  readOnly={isAdmin}
-                  disabled={isAdmin}
-                  value={isAdmin ? LOCKED_ADMIN.email : customerEmail}
-                  onChange={(e) => {
-                    if (isAdmin) return;
-                    setCustomerEmail(e.target.value);
-                    persistPerUserContact(customerName, e.target.value, customerPhone);
-                  }}
-                  placeholder="guest@example.com"
-                  className={
-                    isAdmin
-                      ? "w-full rounded-xl bg-neutral-900/60 border border-white/10 px-3 py-2 text-neutral-300 cursor-not-allowed"
-                      : "w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
-                  }
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="text-neutral-300 block mb-1">Mobile / WhatsApp Number *</label>
-                <input
-                  type="tel"
-                  required
-                  readOnly={isAdmin}
-                  disabled={isAdmin}
-                  value={isAdmin ? LOCKED_ADMIN.phone : customerPhone}
-                  onChange={(e) => {
-                    if (isAdmin) return;
-                    setCustomerPhone(e.target.value);
-                    persistPerUserContact(customerName, customerEmail, e.target.value);
-                  }}
-                  placeholder="9876543210"
-                  className={
-                    isAdmin
-                      ? "w-full rounded-xl bg-neutral-900/60 border border-white/10 px-3 py-2 text-neutral-300 font-mono cursor-not-allowed"
-                      : "w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
-                  }
-                />
-              </div>
-            </div>
+            )}
 
             <div className="rounded-2xl bg-white/5 border border-white/10 px-3.5 py-2.5 flex items-center justify-between text-xs">
               <span className="text-neutral-300 font-medium">Total Payable to InstantShow</span>

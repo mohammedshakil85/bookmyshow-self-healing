@@ -1712,6 +1712,7 @@ export default function App() {
   });
   const [ibPaymentNotice, setIbPaymentNotice] = React.useState("");
   const [ibCheckoutSession, setIbCheckoutSession] = React.useState(null);
+  const [pendingCheckoutCtx, setPendingCheckoutCtx] = React.useState(null);
   const [ibTicketPass, setIbTicketPass] = React.useState(null);
   const [breakerWaitSeconds, setBreakerWaitSeconds] = React.useState(0);
   const [allBookings, setAllBookings] = React.useState(() => loadAllBookings());
@@ -1752,6 +1753,18 @@ export default function App() {
     return () => clearInterval(timer);
   }, [breakerWaitSeconds]);
 
+  const proceedCheckoutAfterAuth = (ctx) => {
+    const merged = {
+      ...ctx,
+      amount: !ibRealPaymentEnabled ? "₹0" : (ctx.amount || "₹240")
+    };
+    if (!ibRealPaymentEnabled && window.__IB_RUN_ZERO_PAY__) {
+      window.__IB_RUN_ZERO_PAY__(merged);
+      return;
+    }
+    setIbCheckoutSession(merged);
+  };
+
   React.useEffect(() => {
     window.__IB_REAL_PAYMENT_ENABLED__ = ibRealPaymentEnabled;
     window.__IB_EXTRACT_SHOW__ = extractSelectedShowContext;
@@ -1770,6 +1783,13 @@ export default function App() {
         poster: (meta && meta.poster) || liveCtx.poster,
         amount: !ibRealPaymentEnabled ? "₹0" : ((meta && meta.amount) || liveCtx.amount || "₹240")
       };
+
+      if (!isAdmin && !currentUser) {
+        setPendingCheckoutCtx(merged);
+        setShowLoginModal(true);
+        return;
+      }
+
       if (!ibRealPaymentEnabled && window.__IB_RUN_ZERO_PAY__) {
         window.__IB_RUN_ZERO_PAY__(merged);
         return;
@@ -1779,14 +1799,13 @@ export default function App() {
     window.__IB_SHOW_PAYMENT_LOCKED__ = () => {
       setBreakerWaitSeconds(5);
     };
-  }, [ibRealPaymentEnabled]);
+  }, [ibRealPaymentEnabled, isAdmin, currentUser]);
 
   React.useEffect(() => {
     const onDocClickCapture = async (e) => {
       const targetEl = e.target && e.target.closest ? e.target.closest("button,[role='button'],a,div,li,article") : null;
       const btn = e.target && e.target.closest ? e.target.closest("button,[role='button'],a") : null;
 
-      // Prevent re-booking an already locked seat
       if (btn && btn.getAttribute("data-locked") === "true") {
         e.preventDefault();
         e.stopPropagation();
@@ -1795,14 +1814,11 @@ export default function App() {
         return;
       }
 
-      // Click inside Confirmed Tickets / My Bookings opens the E-Ticket modal
       if (targetEl) {
         const sectionHeading = Array.from(document.querySelectorAll("h1,h2,h3,h4,div,span")).find(
           (el) => el && /(?:my\s+confirmed\s+tickets|confirmed\s+tickets|my\s+bookings)/i.test((el.innerText || "").trim()) && (el.innerText || "").trim().length < 50
         );
-        const confirmedSection = sectionHeading
-          ? sectionHeading.parentElement
-          : null;
+        const confirmedSection = sectionHeading ? sectionHeading.parentElement : null;
         if (confirmedSection && confirmedSection.contains(targetEl)) {
           const cardText = (targetEl.innerText || "").trim();
           if (cardText && cardText.length < 300 && !/(?:my\s+confirmed\s+tickets|confirmed\s+tickets|my\s+bookings)/i.test(cardText)) {
@@ -1851,8 +1867,9 @@ export default function App() {
       if (
         label.includes("turn payment") ||
         label.includes("sre health") ||
-        label.includes("login") ||
-        label.includes("logout") ||
+        label.includes("sign in") ||
+        label.includes("sign out") ||
+        label.includes("continue with") ||
         label === "ok" ||
         label === "cancel" ||
         label === "done" ||
@@ -1900,6 +1917,12 @@ export default function App() {
         return;
       }
 
+      if (!isAdmin && !currentUser) {
+        setPendingCheckoutCtx(ctx);
+        setShowLoginModal(true);
+        return;
+      }
+
       if (!window.__IB_REAL_PAYMENT_ENABLED__) {
         if (window.__IB_RUN_ZERO_PAY__) window.__IB_RUN_ZERO_PAY__({ ...ctx, amount: "₹0" });
         return;
@@ -1910,7 +1933,7 @@ export default function App() {
 
     document.addEventListener("click", onDocClickCapture, true);
     return () => document.removeEventListener("click", onDocClickCapture, true);
-  }, [allBookings, lockedSeatsMap]);
+  }, [allBookings, lockedSeatsMap, isAdmin, currentUser]);
 
   const visibleUserBookings = React.useMemo(() => {
     if (!currentUser) return [];
@@ -1928,15 +1951,13 @@ export default function App() {
     <>
       <BaseApp />
 
-      {/* CONFIRMED TICKETS ABOVE MOVIES & MY BOOKINGS (WORKS FOR BOTH REAL PAY ON & OFF) */}
       {(allBookings.length > 0 || (currentUser && visibleUserBookings.length > 0)) && (
-        <div className="fixed bottom-4 left-4 z-40 w-80 max-w-[92vw] rounded-2xl bg-neutral-950/95 border border-emerald-500/35 p-3 text-xs text-white shadow-2xl space-y-2.5">
-          {/* ADMIN LIVE FEED: ALL RECENT BOOKINGS (REAL PAY ON & OFF) */}
+        <div className="fixed bottom-4 left-4 z-40 w-72 max-w-[90vw] rounded-2xl bg-neutral-950/95 border border-white/15 p-3 text-xs text-white shadow-2xl space-y-2">
           {isAdmin && allBookings.length > 0 && (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-bold text-emerald-300">
-                  CONFIRMED TICKETS • Admin Live Feed ({allBookings.length})
+                  Confirmed Tickets ({allBookings.length})
                 </span>
                 <button
                   type="button"
@@ -1946,8 +1967,8 @@ export default function App() {
                   Open Pass
                 </button>
               </div>
-              <div className="max-h-28 overflow-y-auto space-y-1.5">
-                {allBookings.slice(0, 4).map((t) => (
+              <div className="max-h-24 overflow-y-auto space-y-1">
+                {allBookings.slice(0, 3).map((t) => (
                   <button
                     key={t.bookingId}
                     type="button"
@@ -1958,9 +1979,7 @@ export default function App() {
                       <div className="font-bold text-white truncate">
                         {t.title} ({t.seats})
                       </div>
-                      <div className="text-[10px] text-neutral-400 truncate">
-                        {t.theatre} • {t.email}
-                      </div>
+                      <div className="text-[10px] text-neutral-400 truncate">{t.theatre}</div>
                     </div>
                     <span className="shrink-0 font-extrabold text-emerald-400">{t.amount}</span>
                   </button>
@@ -1969,7 +1988,6 @@ export default function App() {
             </div>
           )}
 
-          {/* USER MY BOOKINGS (REAL PAY ON & OFF) */}
           {currentUser && (
             <div className="space-y-1.5 border-t border-white/10 pt-2">
               <div className="flex items-center justify-between gap-2">
@@ -1986,11 +2004,9 @@ export default function App() {
                   </button>
                 )}
               </div>
-              {visibleUserBookings.length === 0 ? (
-                <div className="text-[11px] text-neutral-400">No bookings yet for {currentUser.name}.</div>
-              ) : (
-                <div className="max-h-24 overflow-y-auto space-y-1">
-                  {visibleUserBookings.slice(0, 3).map((t) => (
+              {visibleUserBookings.length > 0 && (
+                <div className="max-h-20 overflow-y-auto space-y-1">
+                  {visibleUserBookings.slice(0, 2).map((t) => (
                     <button
                       key={t.bookingId}
                       type="button"
@@ -2037,6 +2053,11 @@ export default function App() {
           setCurrentUser(u);
           saveActiveUser(u);
           setShowLoginModal(false);
+          if (pendingCheckoutCtx) {
+            const nextCtx = pendingCheckoutCtx;
+            setPendingCheckoutCtx(null);
+            proceedCheckoutAfterAuth(nextCtx);
+          }
         }}
         onLogoutUser={() => {
           setCurrentUser(null);
@@ -2044,7 +2065,10 @@ export default function App() {
         }}
         showLoginModal={showLoginModal}
         onOpenLoginModal={() => setShowLoginModal(true)}
-        onCloseLoginModal={() => setShowLoginModal(false)}
+        onCloseLoginModal={() => {
+          setShowLoginModal(false);
+          setPendingCheckoutCtx(null);
+        }}
       />
     </>
   );
