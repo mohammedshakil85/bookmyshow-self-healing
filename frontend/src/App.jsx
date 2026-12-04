@@ -2616,10 +2616,12 @@ function syncUserPageInlineAuth() {
   } catch (_) {}
 }
 
+
+
 // === USER_PAGE_SIGNOUT_AND_PROFILE_SYNC_START ===
-function cleanUserDisplayNameFromEmail(emailValue) {
-  const localPart = String(emailValue || "").split("@")[0] || "";
-  const cleaned = localPart
+function formatNameWithoutDigits(emailStr) {
+  const prefix = String(emailStr || "").split("@")[0] || "";
+  const cleaned = prefix
     .replace(/\d+/g, " ")
     .replace(/[._-]+/g, " ")
     .replace(/[^a-zA-Z\s]/g, " ")
@@ -2629,11 +2631,11 @@ function cleanUserDisplayNameFromEmail(emailValue) {
   return cleaned
     .split(" ")
     .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
     .join(" ");
 }
 
-function forceNativeInputValue(el, val) {
+function writeInputValue(el, val) {
   try {
     const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
@@ -2644,17 +2646,71 @@ function forceNativeInputValue(el, val) {
   } catch (_) {}
 }
 
-function resetUserSessionAndRestart(emailToRevoke) {
+function captureGoogleCredentialPayload(cred) {
   try {
-    if (window.google && window.google.accounts && window.google.accounts.id) {
-      window.google.accounts.id.disableAutoSelect?.();
-      if (emailToRevoke) {
-        window.google.accounts.id.revoke?.(emailToRevoke, () => {});
-      }
-    }
+    if (!cred || typeof cred !== "string") return null;
+    const parts = cred.split(".");
+    if (parts.length < 2) return null;
+    const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const jsonStr = decodeURIComponent(escape(window.atob(b64)));
+    return JSON.parse(jsonStr);
+  } catch (_) {
+    return null;
+  }
+}
+
+function installGisTokenCapture() {
+  if (window.__IB_USER_GIS_TOKEN_CAPTURE__) return;
+  window.__IB_USER_GIS_TOKEN_CAPTURE__ = true;
+
+  try {
+    const origFetch = window.fetch;
+    window.fetch = async function (...args) {
+      const res = await origFetch.apply(this, args);
+      return res;
+    };
   } catch (_) {}
 
-  const explicitKeys = [
+  const hookId = () => {
+    try {
+      const idObj = window.google?.accounts?.id;
+      if (idObj && typeof idObj.initialize === "function" && !idObj.__ibHookedForUser) {
+        idObj.__ibHookedForUser = true;
+        const origInit = idObj.initialize.bind(idObj);
+        idObj.initialize = function (opts) {
+          const nextOpts = Object.assign({}, opts);
+          const origCb = opts && opts.callback;
+          nextOpts.callback = function (response) {
+            try {
+              const payload = captureGoogleCredentialPayload(response?.credential);
+              const em = String(payload?.email || "").trim().toLowerCase();
+              if (em && em.includes("@") && new URLSearchParams(window.location.search).get("admin") !== "true") {
+                const nm = formatNameWithoutDigits(em) || String(payload?.name || "").replace(/\d+/g, "").trim() || em;
+                const userObj = { email: em, name: nm };
+                localStorage.setItem("ib_google_user", JSON.stringify(userObj));
+                localStorage.setItem("ib_user_profile", JSON.stringify(userObj));
+                setTimeout(syncNormalUserView, 50);
+              }
+            } catch (_) {}
+            if (typeof origCb === "function") return origCb.apply(this, arguments);
+          };
+          return origInit(nextOpts);
+        };
+      }
+    } catch (_) {}
+  };
+
+  hookId();
+  setInterval(hookId, 500);
+}
+
+function clearUserAuthAndRestart(emailHint) {
+  try {
+    window.google?.accounts?.id?.disableAutoSelect?.();
+    if (emailHint) window.google?.accounts?.id?.revoke?.(emailHint, () => {});
+  } catch (_) {}
+
+  [
     "ib_google_user",
     "google_user",
     "ib_user_profile",
@@ -2663,13 +2719,12 @@ function resetUserSessionAndRestart(emailToRevoke) {
     "logged_in_user",
     "gis_credential",
     "ib_active_user"
-  ];
-  for (const k of explicitKeys) {
+  ].forEach((k) => {
     try {
       localStorage.removeItem(k);
       sessionStorage.removeItem(k);
     } catch (_) {}
-  }
+  });
 
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
@@ -2685,101 +2740,110 @@ function resetUserSessionAndRestart(emailToRevoke) {
   window.location.replace(window.location.origin + window.location.pathname);
 }
 
-function applyUserPanelSync() {
+function getCurrentSignedUser() {
+  for (const k of ["ib_google_user", "ib_user_profile", "google_user", "ib_auth_user", "ib_active_user"]) {
+    try {
+      const raw = localStorage.getItem(k);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw);
+      const em = String(parsed?.email || parsed?.user?.email || "").trim().toLowerCase();
+      if (em && em.includes("@")) {
+        const nm = formatNameWithoutDigits(em) || String(parsed?.name || "").replace(/\d+/g, "").trim() || em;
+        return { email: em, name: nm };
+      }
+    } catch (_) {}
+  }
+  return null;
+}
+
+function syncNormalUserView() {
   try {
     if (new URLSearchParams(window.location.search).get("admin") === "true") return;
+    installGisTokenCapture();
 
-    let activeUser = null;
-    for (const k of ["ib_google_user", "ib_user_profile", "google_user", "ib_auth_user", "ib_active_user"]) {
-      try {
-        const raw = localStorage.getItem(k);
-        if (!raw) continue;
-        const parsed = JSON.parse(raw);
-        const em = String(parsed?.email || parsed?.user?.email || "").trim().toLowerCase();
-        if (em && em.includes("@")) {
-          const derived = cleanUserDisplayNameFromEmail(em);
-          const fallback = String(parsed?.name || "").replace(/\d+/g, "").trim();
-          activeUser = { email: em, name: derived || fallback || em };
-          break;
-        }
-      } catch (_) {}
+    const user = getCurrentSignedUser();
+    const topOutId = "ib-user-top-signout";
+    const drawerOutId = "ib-user-panel-signout";
+
+    if (!user) {
+      const tBtn = document.getElementById(topOutId);
+      if (tBtn) tBtn.remove();
+      const dBtn = document.getElementById(drawerOutId);
+      if (dBtn) dBtn.remove();
+      return;
     }
 
-    if (activeUser) {
-      try {
-        localStorage.setItem("ib_user_profile", JSON.stringify(activeUser));
-        localStorage.setItem("ib_google_user", JSON.stringify(activeUser));
-      } catch (_) {}
+    localStorage.setItem("ib_user_profile", JSON.stringify(user));
+    localStorage.setItem("ib_google_user", JSON.stringify(user));
 
-      for (const inp of Array.from(document.querySelectorAll("input, textarea"))) {
-        if (!inp || inp.closest("[data-admin-panel='true']")) continue;
-        const t = (inp.getAttribute("type") || "").toLowerCase();
-        const p = (inp.getAttribute("placeholder") || "").toLowerCase();
-        const l = (inp.labels?.[0]?.innerText || "").toLowerCase();
-        const wrap = (inp.parentElement?.innerText || "").toLowerCase();
-        const blob = `${t} ${p} ${l} ${wrap}`;
+    // Auto-fill profile drawer / form inputs with Gmail ID and number-free Name
+    for (const inp of Array.from(document.querySelectorAll("input, textarea"))) {
+      if (!inp || inp.closest("[data-admin-panel='true']")) continue;
+      const t = (inp.getAttribute("type") || "").toLowerCase();
+      const p = (inp.getAttribute("placeholder") || "").toLowerCase();
+      const l = (inp.labels?.[0]?.innerText || "").toLowerCase();
+      const wrap = (inp.parentElement?.innerText || "").toLowerCase();
+      const info = `${t} ${p} ${l} ${wrap}`;
 
-        if (t === "email" || /email|mail|@gmail/i.test(blob)) {
-          if (inp.value !== activeUser.email) forceNativeInputValue(inp, activeUser.email);
-        } else if (/full name|your name|enter your name|\bname\b/i.test(blob) && !/upi|city|search/i.test(blob)) {
-          if (inp.value !== activeUser.name) forceNativeInputValue(inp, activeUser.name);
-        }
+      if (t === "email" || /email|mail|@gmail/i.test(info)) {
+        if (inp.value !== user.email) writeInputValue(inp, user.email);
+      } else if (/full name|your name|enter your name|\bname\b/i.test(info) && !/upi|city|search/i.test(info)) {
+        if (inp.value !== user.name) writeInputValue(inp, user.name);
       }
     }
 
-    // Add Sign Out button next to top profile pill on user page
-    if (!document.getElementById("ib-user-top-signout")) {
-      const buttons = Array.from(document.querySelectorAll("button"));
-      const profileBtn = buttons.find((b) => {
-        if (!b || b.id === "ib-user-top-signout" || b.id === "ib-user-panel-signout") return false;
-        const rect = b.getBoundingClientRect();
+    // Show clean Sign Out button next to top profile button only when signed in
+    if (!document.getElementById(topOutId)) {
+      const anchorBtn = Array.from(document.querySelectorAll("button")).find((b) => {
+        if (!b || b.id === topOutId || b.id === drawerOutId) return false;
+        const r = b.getBoundingClientRect();
         const txt = (b.innerText || b.textContent || "").trim();
-        return rect.top >= 0 && rect.top < 110 && rect.right > 450 && txt.length >= 2 && txt.length <= 45 && !/search|cities|all/i.test(txt);
+        return r.top >= 0 && r.top < 110 && r.right > 450 && txt.length >= 2 && txt.length <= 45 && !/search|cities|all|log\s*in/i.test(txt);
       });
-      if (profileBtn) {
+      if (anchorBtn) {
         const outBtn = document.createElement("button");
         outBtn.type = "button";
-        outBtn.id = "ib-user-top-signout";
+        outBtn.id = topOutId;
         outBtn.textContent = "Sign Out";
         outBtn.style.cssText =
           "margin-left:8px;padding:6px 12px;border-radius:9px;font-size:12px;font-weight:700;color:#fca5a5;background:rgba(127,29,29,0.85);border:1px solid rgba(248,113,113,0.55);cursor:pointer;white-space:nowrap;";
         outBtn.onclick = (e) => {
           e.preventDefault();
           e.stopPropagation();
-          resetUserSessionAndRestart(activeUser?.email);
+          clearUserAuthAndRestart(user.email);
         };
-        profileBtn.insertAdjacentElement("afterend", outBtn);
+        anchorBtn.insertAdjacentElement("afterend", outBtn);
       }
     }
 
-    // Add Sign Out button inside open user drawer
-    if (!document.getElementById("ib-user-panel-signout")) {
+    // Show Sign Out button inside drawer when signed in
+    if (!document.getElementById(drawerOutId)) {
       const saveBtn = Array.from(document.querySelectorAll("button")).find((b) =>
         /save profile/i.test((b.innerText || b.textContent || "").trim())
       );
       if (saveBtn) {
-        const panelOut = document.createElement("button");
-        panelOut.type = "button";
-        panelOut.id = "ib-user-panel-signout";
-        panelOut.textContent = "Sign Out";
-        panelOut.style.cssText =
+        const pBtn = document.createElement("button");
+        pBtn.type = "button";
+        pBtn.id = drawerOutId;
+        pBtn.textContent = "Sign Out";
+        pBtn.style.cssText =
           "margin-top:10px;width:100%;padding:10px 14px;border-radius:12px;font-size:13px;font-weight:700;color:#fca5a5;background:rgba(127,29,29,0.65);border:1px solid rgba(248,113,113,0.5);cursor:pointer;";
-        panelOut.onclick = (e) => {
+        pBtn.onclick = (e) => {
           e.preventDefault();
           e.stopPropagation();
-          resetUserSessionAndRestart(activeUser?.email);
+          clearUserAuthAndRestart(user.email);
         };
-        saveBtn.insertAdjacentElement("afterend", panelOut);
+        saveBtn.insertAdjacentElement("afterend", pBtn);
       }
     }
   } catch (_) {}
 }
 
-if (typeof window !== "undefined" && !window.__IB_USER_PANEL_SYNC_INSTALLED__) {
-  window.__IB_USER_PANEL_SYNC_INSTALLED__ = true;
+if (typeof window !== "undefined" && !window.__IB_NORMAL_USER_SYNC_BOUND__) {
+  window.__IB_NORMAL_USER_SYNC_BOUND__ = true;
   if (new URLSearchParams(window.location.search).get("admin") !== "true") {
-    window.addEventListener("load", () => setTimeout(applyUserPanelSync, 150));
-    document.addEventListener("click", () => setTimeout(applyUserPanelSync, 80));
+    window.addEventListener("load", () => setTimeout(syncNormalUserView, 150));
+    document.addEventListener("click", () => setTimeout(syncNormalUserView, 80));
   }
 }
 // === USER_PAGE_SIGNOUT_AND_PROFILE_SYNC_END ===
