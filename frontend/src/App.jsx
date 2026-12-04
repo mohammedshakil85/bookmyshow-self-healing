@@ -1932,13 +1932,18 @@ function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
       }
     }
 
-    // Hide "Save Profile" and "Sign out" buttons strictly inside Admin mode
+    // Hide "Save Profile", adjacent sign-out icon button, and "Sign out"/"Log in" strictly inside Admin mode
     const allBtns = Array.from(document.querySelectorAll("button"));
     for (const b of allBtns) {
       if (!b) continue;
       const bText = (b.innerText || b.textContent || "").trim();
-      if (/^save\s+profile$/i.test(bText) || /^sign\s+out/i.test(bText) || /^log\s+in$/i.test(bText)) {
-        b.style.display = "none";
+      if (/save\s+profile/i.test(bText) || /^sign\s+out/i.test(bText) || /^log\s+in$/i.test(bText)) {
+        b.style.setProperty("display", "none", "important");
+        b.style.setProperty("visibility", "hidden", "important");
+        if (b.nextElementSibling && b.nextElementSibling.tagName === "BUTTON") {
+          b.nextElementSibling.style.setProperty("display", "none", "important");
+          b.nextElementSibling.style.setProperty("visibility", "hidden", "important");
+        }
       }
     }
 
