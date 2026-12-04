@@ -1727,21 +1727,7 @@ function applyLockedSeatVisuals(lockedMap) {
   } catch (_) {}
 }
 
-function syncZeroPayLabelOnDom(isRealPayOn) {
-  if (isRealPayOn) return;
-  try {
-    const nodes = Array.from(document.querySelectorAll("span, div, p, strong, button"));
-    for (const el of nodes) {
-      if (!el || el.children.length > 0) continue;
-      const t = (el.innerText || el.textContent || "").trim();
-      if (/^₹\s*\d+$/.test(t)) {
-        el.textContent = "₹0";
-      } else if (/^pay\s+₹\s*\d+\s*&\s*book$/i.test(t)) {
-        el.textContent = "Pay ₹0 & Book";
-      }
-    }
-  } catch (_) {}
-}
+function syncZeroPayLabelOnDom() {}
 
 function injectRecentFeedIntoExistingGrid(bookings) {
   try {
@@ -1973,52 +1959,9 @@ export default function App() {
 
   React.useEffect(() => {
     const onDocClickCapture = async (e) => {
-      const recentCard = e.target && e.target.closest ? e.target.closest("[data-ib-recent-feed='true']") : null;
-      if (recentCard) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
-        const bId = recentCard.getAttribute("data-booking-id");
-        const found = allBookings.find((item) => item && item.bookingId === bId);
-        if (found) setIbTicketPass(found);
-        return;
-      }
-
-      const targetEl = e.target && e.target.closest ? e.target.closest("button,[role='button'],a,div,li,article") : null;
       const btn = e.target && e.target.closest ? e.target.closest("button,[role='button'],a") : null;
-
-      if (btn && btn.getAttribute("data-locked") === "true") {
-        e.preventDefault();
-        e.stopPropagation();
-        if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
-        setIbPaymentNotice("This seat is already booked and locked after payment.");
-        return;
-      }
-
-      if (targetEl) {
-        const sectionHeading = Array.from(document.querySelectorAll("h1,h2,h3,h4,div,span")).find(
-          (el) => el && /(?:my\s+confirmed\s+tickets|confirmed\s+tickets|my\s+bookings)/i.test((el.innerText || "").trim()) && (el.innerText || "").trim().length < 50
-        );
-        const confirmedSection = sectionHeading ? sectionHeading.parentElement : null;
-        if (confirmedSection && confirmedSection.contains(targetEl)) {
-          const cardText = (targetEl.innerText || "").trim();
-          if (cardText && cardText.length < 300 && !/(?:my\s+confirmed\s+tickets|confirmed\s+tickets|my\s+bookings)/i.test(cardText)) {
-            e.preventDefault();
-            e.stopPropagation();
-            if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
-
-            const matchedSaved = allBookings.find(
-              (t) => t && cardText.includes(t.title || "") && cardText.includes(t.seats || "")
-            );
-            if (matchedSaved) {
-              setIbTicketPass(matchedSaved);
-              return;
-            }
-          }
-        }
-      }
-
       if (!btn) return;
+
       const label = (btn.innerText || btn.textContent || "").trim().toLowerCase();
       if (
         label.includes("turn payment") ||
@@ -2035,32 +1978,24 @@ export default function App() {
         return;
       }
 
-      const isPaymentTrigger =
+      const isPayAction =
         label.includes("pay now") ||
         label.includes("pay & book") ||
         label.includes("& book") ||
         label.includes("proceed to pay") ||
         label.includes("confirm payment") ||
         label.includes("complete payment") ||
-        label.includes("checkout") ||
-        label.includes("book tickets") ||
-        label.includes("book seat") ||
-        label.startsWith("pay ");
+        /^pay\s+₹/.test(label);
 
-      if (!isPaymentTrigger) return;
+      if (!isPayAction) return;
 
-      const ctx = extractSelectedShowContext(btn);
-      const movieKey = String(ctx.title || "show").trim().toLowerCase();
-      const movieLocked = lockedSeatsMap[movieKey] || [];
-      const selectedList = String(ctx.seats || "").split(",").map((s) => s.trim().toUpperCase()).filter(Boolean);
-      if (selectedList.some((code) => movieLocked.includes(code))) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
-        setIbPaymentNotice("Selected seat is already booked and locked. Please pick another seat.");
+      // When Real Pay is OFF (Demo Mode), let the native seat booking & Sold lock flow run untouched
+      if (!window.__IB_REAL_PAYMENT_ENABLED__) {
         return;
       }
 
+      // When Real Pay is ON, intercept only the final Pay action to open real payment checkout
+      const ctx = extractSelectedShowContext(btn);
       e.preventDefault();
       e.stopPropagation();
       if (typeof e.stopImmediatePropagation === "function") {
@@ -2076,11 +2011,6 @@ export default function App() {
       if (!isAdmin && !currentUser) {
         setPendingCheckoutCtx(ctx);
         setShowLoginModal(true);
-        return;
-      }
-
-      if (!window.__IB_REAL_PAYMENT_ENABLED__) {
-        if (window.__IB_RUN_ZERO_PAY__) window.__IB_RUN_ZERO_PAY__({ ...ctx, amount: "₹0" });
         return;
       }
 
