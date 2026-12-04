@@ -1914,158 +1914,7 @@ function suppressDisabledPopupWhenRealPayOn(isRealPayOn) {
 
 
 
-function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
-  try {
-    const isAdminNow = Boolean(isAdmin) || new URLSearchParams(window.location.search).get("admin") === "true";
-    if (!isAdminNow) {
-      const s = document.getElementById("ib-admin-hard-lock-css");
-      if (s) s.remove();
-      return;
-    }
 
-    const LOCKED_DATA = {
-      name: "Mohammed Shakil",
-      email: "mohammedshakil8584@gmail.com",
-      phone: "7904814871"
-    };
-
-    try {
-      localStorage.setItem("ib_profile_admin_mohammed_shakil", JSON.stringify(LOCKED_DATA));
-    } catch (_) {}
-
-    if (!document.getElementById("ib-admin-hard-lock-css")) {
-      const style = document.createElement("style");
-      style.id = "ib-admin-hard-lock-css";
-      style.textContent = `
-        input[data-ib-locked="1"],
-        textarea[data-ib-locked="1"] {
-          background-color: #3f3f46 !important;
-          color: #e4e4e7 !important;
-          border-color: rgba(255, 255, 255, 0.16) !important;
-          cursor: not-allowed !important;
-          caret-color: transparent !important;
-          opacity: 0.92 !important;
-        }
-        button[data-ib-admin-rm="1"],
-        a[data-ib-admin-rm="1"] {
-          display: none !important;
-          visibility: hidden !important;
-          pointer-events: none !important;
-        }
-      `;
-      document.head.appendChild(style);
-    }
-
-    const forceValue = (el, val) => {
-      try {
-        const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-        const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
-        if (setter) setter.call(el, val);
-        else el.value = val;
-        el.dispatchEvent(new Event("input", { bubbles: true }));
-        el.dispatchEvent(new Event("change", { bubbles: true }));
-      } catch (_) {}
-    };
-
-    const allInputs = Array.from(document.querySelectorAll("input, textarea"));
-    for (const el of allInputs) {
-      const type = (el.getAttribute("type") || "").toLowerCase();
-      const ph = (el.getAttribute("placeholder") || "").toLowerCase();
-      const lbl = (el.labels?.[0]?.innerText || "").toLowerCase();
-      const boxText = (el.parentElement?.innerText || "").toLowerCase();
-      const info = `${type} ${ph} ${lbl} ${boxText}`;
-
-      if (/upi|search|city|movie|cinema/i.test(info) && !/email|gmail|mohammedshakil8584@gmail.com/i.test(info)) {
-        continue;
-      }
-
-      let fieldType = null;
-      if (type === "email" || /email|mail|@gmail|mohammedshakil8584@gmail.com/i.test(info)) {
-        fieldType = "email";
-      } else if (type === "tel" || /mobile|phone|ph.?no|number|7904814871/i.test(info)) {
-        fieldType = "phone";
-      } else if (/full name|your name|enter your name|name|mohammed shakil/i.test(info)) {
-        fieldType = "name";
-      }
-
-      if (fieldType) {
-        const fixedVal = LOCKED_DATA[fieldType];
-        el.setAttribute("data-ib-locked", "1");
-        el.setAttribute("data-ib-val", fixedVal);
-        el.setAttribute("readonly", "true");
-        el.setAttribute("aria-readonly", "true");
-        el.setAttribute("autocomplete", "off");
-        el.tabIndex = -1;
-        if (el.value !== fixedVal) {
-          forceValue(el, fixedVal);
-        }
-      }
-    }
-
-    // Remove Save Profile button and adjacent exit/sign-out icon button inside admin view
-    for (const btn of Array.from(document.querySelectorAll("button"))) {
-      const txt = (btn.innerText || btn.textContent || "").trim().toLowerCase();
-      const titleAria = ((btn.getAttribute("title") || "") + " " + (btn.getAttribute("aria-label") || "")).toLowerCase();
-      if (
-        txt.includes("save profile") ||
-        txt.includes("save changes") ||
-        txt.includes("sign out") ||
-        titleAria.includes("sign out") ||
-        titleAria.includes("logout") ||
-        titleAria.includes("exit")
-      ) {
-        btn.setAttribute("data-ib-admin-rm", "1");
-        const parent = btn.parentElement;
-        if (parent) {
-          for (const childBtn of Array.from(parent.querySelectorAll("button"))) {
-            if (childBtn !== btn) {
-              const cTxt = (childBtn.innerText || childBtn.textContent || "").trim();
-              if (!cTxt || cTxt.length <= 3) {
-                childBtn.setAttribute("data-ib-admin-rm", "1");
-              }
-            }
-          }
-        }
-      }
-    }
-
-    if (!window.__IB_HARD_LOCK_LISTENERS__) {
-      window.__IB_HARD_LOCK_LISTENERS__ = true;
-
-      const interceptEdit = (e) => {
-        if (new URLSearchParams(window.location.search).get("admin") !== "true") return;
-        const lockedEl = e.target?.closest ? e.target.closest("[data-ib-locked='1']") : null;
-        if (lockedEl) {
-          const expected = lockedEl.getAttribute("data-ib-val");
-          if (expected && lockedEl.value !== expected) forceValue(lockedEl, expected);
-          e.preventDefault();
-          e.stopPropagation();
-          if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
-        }
-      };
-
-      ["pointerdown", "mousedown", "click", "focus", "focusin", "beforeinput", "keydown"].forEach((evtName) => {
-        document.addEventListener(evtName, interceptEdit, true);
-      });
-
-      const observer = new MutationObserver(() => {
-        if (new URLSearchParams(window.location.search).get("admin") !== "true") return;
-        enforceAdminLockedFieldsAndRedCircle(true);
-        removeSreHealthBadgeEverywhere();
-        mountPaymentToggleInsideAdminSreBar(true);
-      });
-      observer.observe(document.body, { childList: true, subtree: true });
-
-      setInterval(() => {
-        if (new URLSearchParams(window.location.search).get("admin") !== "true") return;
-        for (const el of Array.from(document.querySelectorAll("[data-ib-locked='1']"))) {
-          const expected = el.getAttribute("data-ib-val");
-          if (expected && el.value !== expected) forceValue(el, expected);
-        }
-      }, 200);
-    }
-  } catch (_) {}
-}
 
 
 function mountPaymentToggleInsideAdminSreBar(isAdmin) {
@@ -2433,6 +2282,155 @@ function mountUserGmailSignOutButton(isAdmin) {
   } catch (_) {}
 }
 
+
+function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
+  try {
+    const adminParam = new URLSearchParams(window.location.search).get("admin") === "true";
+    const activeAdmin = Boolean(isAdmin || adminParam);
+
+    if (!activeAdmin) {
+      const styleTag = document.getElementById("ib-admin-exact-lock-css");
+      if (styleTag) styleTag.remove();
+      return;
+    }
+
+    const ADMIN_LOCKED = {
+      name: "Mohammed Shakil",
+      email: "mohammedshakil8584@gmail.com",
+      phone: "7904814871"
+    };
+
+    try {
+      localStorage.setItem("ib_profile_admin_mohammed_shakil", JSON.stringify(ADMIN_LOCKED));
+    } catch (_) {}
+
+    if (!document.getElementById("ib-admin-exact-lock-css")) {
+      const st = document.createElement("style");
+      st.id = "ib-admin-exact-lock-css";
+      st.textContent = `
+        input[data-ib-admin-locked="1"],
+        textarea[data-ib-admin-locked="1"] {
+          background-color: #3f3f46 !important;
+          color: #e4e4e7 !important;
+          border-color: rgba(255, 255, 255, 0.16) !important;
+          cursor: not-allowed !important;
+          caret-color: transparent !important;
+          opacity: 0.92 !important;
+        }
+        [data-ib-admin-hide="1"] {
+          display: none !important;
+          visibility: hidden !important;
+          pointer-events: none !important;
+        }
+      `;
+      document.head.appendChild(st);
+    }
+
+    const setFieldValue = (el, val) => {
+      try {
+        const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+        const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+        if (setter) setter.call(el, val);
+        else el.value = val;
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      } catch (_) {}
+    };
+
+    const inputs = Array.from(document.querySelectorAll("input, textarea"));
+    for (const inp of inputs) {
+      const type = (inp.getAttribute("type") || "").toLowerCase();
+      const ph = (inp.getAttribute("placeholder") || "").toLowerCase();
+      const lbl = (inp.labels?.[0]?.innerText || "").toLowerCase();
+      const parentText = (inp.parentElement?.innerText || "").toLowerCase();
+      const combined = `${type} ${ph} ${lbl} ${parentText}`;
+
+      if (/upi|search|city|movie|cinema/i.test(combined) && !/email|gmail|mohammedshakil8584@gmail.com/i.test(combined)) {
+        continue;
+      }
+
+      let kind = null;
+      if (type === "email" || /email|mail|@gmail|mohammedshakil8584@gmail.com/i.test(combined)) {
+        kind = "email";
+      } else if (type === "tel" || /mobile|phone|ph.?no|number|7904814871/i.test(combined)) {
+        kind = "phone";
+      } else if (/full name|your name|enter your name|name|mohammed shakil/i.test(combined)) {
+        kind = "name";
+      }
+
+      if (kind) {
+        const val = ADMIN_LOCKED[kind];
+        inp.setAttribute("data-ib-admin-locked", "1");
+        inp.setAttribute("data-ib-admin-val", val);
+        inp.setAttribute("readonly", "true");
+        inp.setAttribute("aria-readonly", "true");
+        inp.setAttribute("autocomplete", "off");
+        inp.tabIndex = -1;
+        if (inp.value !== val) {
+          setFieldValue(inp, val);
+        }
+      }
+    }
+
+    for (const btn of Array.from(document.querySelectorAll("button"))) {
+      const bTxt = (btn.innerText || btn.textContent || "").trim().toLowerCase();
+      const bAttr = ((btn.getAttribute("title") || "") + " " + (btn.getAttribute("aria-label") || "")).toLowerCase();
+      if (
+        bTxt.includes("save profile") ||
+        bTxt.includes("save changes") ||
+        bTxt.includes("sign out") ||
+        bAttr.includes("sign out") ||
+        bAttr.includes("logout") ||
+        bAttr.includes("exit")
+      ) {
+        btn.setAttribute("data-ib-admin-hide", "1");
+        const row = btn.parentElement;
+        if (row) {
+          for (const sib of Array.from(row.querySelectorAll("button"))) {
+            if (sib !== btn) {
+              const sTxt = (sib.innerText || sib.textContent || "").trim();
+              if (!sTxt || sTxt.length <= 3) {
+                sib.setAttribute("data-ib-admin-hide", "1");
+              }
+            }
+          }
+        }
+      }
+    }
+
+    if (!window.__IB_ADMIN_EXACT_GUARD__) {
+      window.__IB_ADMIN_EXACT_GUARD__ = true;
+
+      const stopEdit = (e) => {
+        if (new URLSearchParams(window.location.search).get("admin") !== "true") return;
+        const target = e.target?.closest ? e.target.closest("[data-ib-admin-locked='1']") : null;
+        if (target) {
+          const expected = target.getAttribute("data-ib-admin-val");
+          if (expected && target.value !== expected) setFieldValue(target, expected);
+          e.preventDefault();
+          e.stopPropagation();
+          if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
+        }
+      };
+
+      ["pointerdown", "mousedown", "click", "focus", "focusin", "beforeinput", "keydown"].forEach((evt) => {
+        document.addEventListener(evt, stopEdit, true);
+      });
+
+      const obs = new MutationObserver(() => {
+        if (new URLSearchParams(window.location.search).get("admin") !== "true") return;
+        enforceAdminLockedFieldsAndRedCircle(true);
+      });
+      obs.observe(document.documentElement, { childList: true, subtree: true });
+
+      setInterval(() => {
+        if (new URLSearchParams(window.location.search).get("admin") !== "true") return;
+        enforceAdminLockedFieldsAndRedCircle(true);
+      }, 250);
+    }
+  } catch (_) {}
+}
+
 export default function App() {
   const isAdmin = React.useMemo(() => {
     try {
@@ -2468,7 +2466,6 @@ export default function App() {
     syncZeroPayLabelOnDom(ibRealPaymentEnabled);
     injectRecentFeedIntoExistingGrid(allBookings);
       syncNativeProfileAndDrawerState(isAdmin, currentUser);
-      enforceAdminLockedFieldsAndRedCircle(isAdmin);
     removeSreHealthBadgeEverywhere();
     mountPaymentToggleInsideAdminSreBar(isAdmin);
       sanitizeUserPaymentDisabledNotice(isAdmin);
