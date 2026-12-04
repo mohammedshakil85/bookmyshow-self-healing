@@ -1004,29 +1004,52 @@ export default function AdminPaymentGate({
             )}
 
             {method === "CARD" && (
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div>
-                  <label className="text-neutral-300 block mb-1">Bank</label>
-                  <select
-                    value={bankName}
-                    onChange={(e) => setBankName(e.target.value)}
-                    className="w-full rounded-xl bg-neutral-900 border border-white/15 px-2.5 py-2 text-white outline-none"
-                  >
-                    <option value="HDFC Bank">HDFC Bank</option>
-                    <option value="ICICI Bank">ICICI Bank</option>
-                    <option value="SBI">SBI</option>
-                    <option value="Axis Bank">Axis Bank</option>
-                  </select>
+              <div className="space-y-2 text-xs">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-neutral-300 block mb-1">Bank</label>
+                    <select
+                      value={bankName}
+                      onChange={(e) => setBankName(e.target.value)}
+                      className="w-full rounded-xl bg-neutral-900 border border-white/15 px-2.5 py-2 text-white outline-none"
+                    >
+                      <option value="HDFC Bank">HDFC Bank</option>
+                      <option value="ICICI Bank">ICICI Bank</option>
+                      <option value="SBI">SBI</option>
+                      <option value="Axis Bank">Axis Bank</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-neutral-300 block mb-1">Card Number / Last 4</label>
+                    <input
+                      type="text"
+                      value={cardLast4}
+                      onChange={(e) => setCardLast4(e.target.value)}
+                      placeholder="4111 2222 3333 4242"
+                      className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="text-neutral-300 block mb-1">Last 4 Digits</label>
-                  <input
-                    type="text"
-                    value={cardLast4}
-                    onChange={(e) => setCardLast4(e.target.value)}
-                    placeholder="4242"
-                    className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none"
-                  />
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-neutral-300 block mb-1">Expiry (MM/YY)</label>
+                    <input
+                      type="text"
+                      defaultValue="12/29"
+                      placeholder="MM/YY"
+                      className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-neutral-300 block mb-1">CVV</label>
+                    <input
+                      type="password"
+                      maxLength={4}
+                      defaultValue="123"
+                      placeholder="123"
+                      className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
+                    />
+                  </div>
                 </div>
               </div>
             )}

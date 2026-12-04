@@ -2102,6 +2102,24 @@ function sanitizeUserPaymentDisabledNotice(isAdmin) {
   } catch (_) {}
 }
 
+
+function suppressDisabledPopupWhenRealPayOn(isRealPayOn) {
+  if (!isRealPayOn) return;
+  try {
+    const allEls = Array.from(document.querySelectorAll("div, section, article, aside"));
+    for (const el of allEls) {
+      if (!el || el.children.length > 8) continue;
+      const txt = (el.innerText || "").trim();
+      if (/payment\s+disabled\s+by\s+admin|admin\s+payment\s+approval\s+required/i.test(txt) && txt.length < 400) {
+        const modalBox = el.closest("div[class*='fixed']") || el;
+        if (modalBox && modalBox !== document.body && modalBox.id !== "root") {
+          modalBox.style.setProperty("display", "none", "important");
+        }
+      }
+    }
+  } catch (_) {}
+}
+
 export default function App() {
   const isAdmin = React.useMemo(() => {
     try {
@@ -2139,6 +2157,7 @@ export default function App() {
       syncNativeProfileAndDrawerState(isAdmin, currentUser);
       enforceAdminLockedFieldsAndRedCircle(isAdmin);
       sanitizeUserPaymentDisabledNotice(isAdmin);
+      suppressDisabledPopupWhenRealPayOn(Boolean(window.__IB_REAL_PAYMENT_ENABLED__));
       sanitizeUserPaymentDisabledNotice(isAdmin);
       if (allBookings.length > 0) renderTopTicketBannerAboveMovies(allBookings[0], setIbTicketPass);
     const id = setInterval(() => {
