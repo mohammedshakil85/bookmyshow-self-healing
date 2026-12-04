@@ -2283,6 +2283,9 @@ function mountUserGmailSignOutButton(isAdmin) {
 }
 
 
+
+
+
 function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
   try {
     const adminParam = new URLSearchParams(window.location.search).get("admin") === "true";
