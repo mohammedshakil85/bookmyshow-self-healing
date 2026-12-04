@@ -1789,17 +1789,20 @@ function renderTopTicketBannerAboveMovies() {
 
 function syncNativeProfileAndDrawerState(isAdmin, currentUser) {
   try {
-    // 1. Update top-right native profile pill to show "Log in" (New User) when logged out, or real Google/Apple/Mobile user when logged in
-    const headerBtns = Array.from(document.querySelectorAll("header button, nav button, div button"));
-    for (const btn of headerBtns) {
-      if (!btn) continue;
+    // Strictly target ONLY the top navbar profile button (y < 68, right side) — never touch Language filter pills below it
+    const allButtons = Array.from(document.querySelectorAll("button"));
+    for (const btn of allButtons) {
+      if (!btn || btn.offsetParent === null) continue;
       const rect = btn.getBoundingClientRect();
-      if (rect.top > 76 || rect.left < window.innerWidth * 0.65) continue;
+      if (rect.top < 0 || rect.top > 68 || rect.height > 54) continue;
+      if (rect.left < window.innerWidth * 0.65) continue;
+
       const txt = (btn.innerText || "").trim();
       if (!txt || /all cities|turn payment|admin:/i.test(txt)) continue;
 
       if (!isAdmin && !currentUser) {
-        if (!btn.getAttribute("data-ib-guest-pill")) {
+        btn.removeAttribute("data-ib-user-pill");
+        if (btn.getAttribute("data-ib-guest-pill") !== "true") {
           btn.setAttribute("data-ib-guest-pill", "true");
           btn.innerHTML = '<span style="display:inline-flex;align-items:center;gap:6px;"><span style="width:22px;height:22px;border-radius:9999px;background:#3f3f46;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;">U</span><span>Log in</span></span>';
         }
@@ -1814,7 +1817,7 @@ function syncNativeProfileAndDrawerState(isAdmin, currentUser) {
       }
     }
 
-    // 2. Inside side drawer: if NOT logged in (and not admin), hide Personal Details & Stored Tickets until user logs in
+    // Inside side drawer: if NOT logged in (and not admin), hide Personal Details & Stored Tickets until user logs in
     const personalHeader = Array.from(document.querySelectorAll("h1,h2,h3,h4,div,span")).find(
       (el) => el && /personal\s+details/i.test((el.innerText || "").trim()) && (el.innerText || "").trim().length < 45
     );
