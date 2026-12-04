@@ -1472,72 +1472,104 @@ function extractSelectedShowContext(triggerBtn) {
   let theatreText = "";
   let showtimeText = "";
   let posterUrl = "";
+  let amountText = "";
+
+  const isBrandOrChromeNoise = (s) =>
+    !s ||
+    s.length < 2 ||
+    s.length > 85 ||
+    /instantbook-show|instantshow|\bclosed\b|all eyes this way|select seats|payment mode|total payable|my confirmed tickets|sre health/i.test(s);
 
   try {
     const scope =
-      (triggerBtn && triggerBtn.closest && triggerBtn.closest("[role='dialog'], .modal, section, main, article")) ||
-      document;
+      (triggerBtn && triggerBtn.closest && triggerBtn.closest("[role='dialog'], .modal, [class*='booking'], [class*='checkout'], section, article")) ||
+      document.querySelector("[role='dialog'], .modal") ||
+      document.body;
 
-    const titleCandidates = Array.from(scope.querySelectorAll("h1, h2, h3, [data-testid='movie-title']"));
-    for (const el of titleCandidates) {
-      const t = (el.innerText || el.textContent || "").trim();
-      if (t && t.length > 1 && t.length < 90 && !/instantshow|checkout|select seats|payment/i.test(t)) {
-        titleText = t;
+    // 1. Movie title from active booking/modal/main heading (excluding navbar/brand/CLOSED)
+    const headingNodes = Array.from(document.querySelectorAll("h1, h2, h3, h4, [data-testid='movie-title']"));
+    for (const h of headingNodes) {
+      if (!h || h.offsetParent === null) continue;
+      const rect = h.getBoundingClientRect();
+      if (rect.top < 72 && rect.left < 360) continue; // skip navbar brand area
+      const rawT = (h.innerText || h.textContent || "").trim().replace(/\s*[-–|•]\s*(?:book tickets|seat selection|closed).*$/i, "").trim();
+      if (!isBrandOrChromeNoise(rawT)) {
+        titleText = rawT;
         break;
       }
     }
-    if (!titleText) {
-      const h = document.querySelector("h1, h2");
-      titleText = (h && (h.innerText || h.textContent || "").trim()) || "Selected Movie Show";
-    }
 
-    const seatNodes = Array.from(
-      document.querySelectorAll("[aria-pressed='true'], [data-selected='true'], .seat-selected, .selected-seat, [class*='selected']")
-    );
-    const seatCodes = [];
-    for (const sn of seatNodes) {
-      if (sn === triggerBtn || sn.contains(triggerBtn)) continue;
-      const rawCode = (sn.getAttribute("data-seat") || sn.innerText || sn.textContent || "").trim();
-      if (/^[A-Z]{1,3}[- ]?\d{1,3}$/i.test(rawCode) && !seatCodes.includes(rawCode.toUpperCase())) {
-        seatCodes.push(rawCode.toUpperCase());
-      }
-    }
-    if (seatCodes.length > 0) {
-      seatsText = seatCodes.join(", ");
-    } else {
-      const bodyText = document.body.innerText || "";
-      const seatLineMatch = bodyText.match(/seats?\s*[:\-]\s*([A-Z0-9,\s-]{2,40})/i);
-      if (seatLineMatch && seatLineMatch[1]) {
-        seatsText = seatLineMatch[1].trim().split("\n")[0];
-      } else {
-        const inlineCodes = bodyText.match(/\b[A-Z]\d{1,2}\b/g);
-        if (inlineCodes && inlineCodes.length > 0 && inlineCodes.length <= 8) {
-          seatsText = [...new Set(inlineCodes)].join(", ");
+    if (!titleText) {
+      const allLines = (document.body.innerText || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      for (let i = 0; i < allLines.length; i++) {
+        if (/all eyes this way/i.test(allLines[i])) {
+          for (let j = Math.max(0, i - 6); j < i; j++) {
+            const cand = allLines[j];
+            if (!isBrandOrChromeNoise(cand) && !/pvr|inox|cinepolis|audi|₹|seat|today|tomorrow|am|pm|2d|3d|dolby/i.test(cand)) {
+              titleText = cand;
+            }
+          }
+          break;
         }
       }
     }
-    if (!seatsText) seatsText = "Selected Seats";
 
-    const imgs = Array.from(scope.querySelectorAll("img"));
-    const pImg = imgs.find((i) => i.src && !i.src.startsWith("data:") && i.naturalWidth > 60);
-    if (pImg) posterUrl = pImg.src;
+    // 2. Exact selected seats from 'Selected Seats (N) C8' summary or active seat buttons
+    const bodyText = document.body.innerText || "";
+    const summarySeatMatch = bodyText.match(/selected\s+seats(?:\s*\(\d+\))?\s*[:\-]?\s*([A-Z]\d{1,2}(?:\s*,\s*[A-Z]\d{1,2})*)/i);
+    if (summarySeatMatch && summarySeatMatch[1]) {
+      seatsText = summarySeatMatch[1].replace(/\s+/g, " ").trim();
+    }
 
-    const allText = scope.innerText || document.body.innerText || "";
+    if (!seatsText) {
+      const seatNodes = Array.from(
+        document.querySelectorAll("button[aria-pressed='true'], [data-selected='true'], .seat-selected, .selected-seat")
+      );
+      const seatCodes = [];
+      for (const sn of seatNodes) {
+        if (sn === triggerBtn || sn.contains(triggerBtn)) continue;
+        const rawCode = (sn.getAttribute("data-seat") || sn.innerText || sn.textContent || "").trim();
+        if (/^[A-Z]{1,2}\d{1,2}$/i.test(rawCode) && !seatCodes.includes(rawCode.toUpperCase())) {
+          seatCodes.push(rawCode.toUpperCase());
+        }
+      }
+      if (seatCodes.length > 0) {
+        seatsText = seatCodes.join(", ");
+      }
+    }
+
+    // 3. Poster image from booking/seat/main area (never navbar or wide top banner)
+    const imgs = Array.from(document.querySelectorAll("img"));
+    for (const img of imgs) {
+      if (!img.src || img.src.startsWith("data:")) continue;
+      const rect = img.getBoundingClientRect();
+      if (rect.width < 36 || rect.height < 36) continue;
+      if (rect.top < 72 && rect.width > 500) continue;
+      const altLower = (img.alt || "").toLowerCase();
+      if (altLower.includes("logo") || altLower.includes("instantbook")) continue;
+      posterUrl = img.src;
+      break;
+    }
+
+    // 4. Showtime, Theatre, Amount
+    const allText = scope.innerText || bodyText;
     const timeMatch = allText.match(/\b\d{1,2}:\d{2}\s?(?:AM|PM)\b/i);
     if (timeMatch) showtimeText = "Today - " + timeMatch[0].toUpperCase();
     const theatreMatch = allText.match(/(?:PVR|INOX|Cinepolis|AGS|Rohini|KG|Brookefields|Prozone)[^\n]{0,45}/i);
     if (theatreMatch) theatreText = theatreMatch[0].trim();
+    const payBtnMatch = allText.match(/pay\s+(₹\s?\d+)/i);
+    const totalMatch = allText.match(/total\s+payable\s*(₹\s?\d+)/i);
+    amountText = (payBtnMatch && payBtnMatch[1]) || (totalMatch && totalMatch[1]) || "₹240";
   } catch (_) {}
 
-  const amountMatch = (document.body.innerText || "").match(/₹\s?\d+/);
   return {
-    title: titleText,
-    seats: seatsText,
+    title: titleText || "Selected Show",
+    seats: seatsText || "C8",
     theatre: theatreText || "PVR Cinemas: Brookefields, Coimbatore",
-    showtime: showtimeText || "Today - 07:30 PM",
+    showtime: showtimeText || "Today - 07:15 PM",
     city: "Coimbatore / Tamil Nadu",
     poster: posterUrl,
-    amount: amountMatch ? amountMatch[0] : "₹240"
+    amount: amountText
   };
 }
 
@@ -1559,13 +1591,15 @@ export default function App() {
 
   React.useEffect(() => {
     window.__IB_REAL_PAYMENT_ENABLED__ = ibRealPaymentEnabled;
+    window.__IB_EXTRACT_SHOW__ = extractSelectedShowContext;
     window.__IB_OPEN_CHECKOUT__ = (meta) => {
       const liveCtx = extractSelectedShowContext(null);
       const merged = {
         ...liveCtx,
         ...(meta || {}),
-        title: (meta && meta.title) || liveCtx.title,
-        seats: (meta && meta.seats) || liveCtx.seats
+        title: (meta && meta.title && !/instantbook-show|closed/i.test(meta.title)) ? meta.title : liveCtx.title,
+        seats: (meta && meta.seats) || liveCtx.seats,
+        poster: (meta && meta.poster) || liveCtx.poster
       };
       if (!ibRealPaymentEnabled && window.__IB_RUN_ZERO_PAY__) {
         window.__IB_RUN_ZERO_PAY__(merged);
@@ -1595,6 +1629,7 @@ export default function App() {
       const isPaymentTrigger =
         label.includes("pay now") ||
         label.includes("pay & book") ||
+        label.includes("& book") ||
         label.includes("proceed to pay") ||
         label.includes("confirm payment") ||
         label.includes("complete payment") ||

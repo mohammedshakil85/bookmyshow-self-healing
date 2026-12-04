@@ -19,20 +19,26 @@ function buildUpiIntentUrl({ upiId, amount, note, txnId }) {
   return `upi://pay?${params.toString()}`;
 }
 
-function getActivePosterFromDom() {
+function getSelectedMoviePoster(sessionPoster) {
+  if (sessionPoster && !sessionPoster.startsWith("data:")) return sessionPoster;
   try {
-    const imgs = Array.from(document.querySelectorAll("img"));
-    const poster = imgs.find(
-      (img) =>
-        img.src &&
-        !img.src.startsWith("data:") &&
-        img.naturalWidth > 80 &&
-        img.getBoundingClientRect().width > 80
+    const containers = Array.from(
+      document.querySelectorAll("[role='dialog'], .modal, [class*='booking'], [class*='checkout'], [class*='seat'], main")
     );
-    return poster ? poster.src : "";
-  } catch (_) {
-    return "";
-  }
+    for (const c of containers) {
+      if (!c || c.offsetParent === null) continue;
+      const imgs = Array.from(c.querySelectorAll("img"));
+      const mImg = imgs.find((img) => {
+        if (!img.src || img.src.startsWith("data:")) return false;
+        const rect = img.getBoundingClientRect();
+        if (rect.width < 36 || rect.height < 36) return false;
+        if (rect.top < 70 && rect.width > 600) return false;
+        return true;
+      });
+      if (mImg) return mImg.src;
+    }
+  } catch (_) {}
+  return "";
 }
 
 export default function AdminPaymentGate({
@@ -183,38 +189,46 @@ export default function AdminPaymentGate({
     }
   };
 
-  const runZeroPayInstantBook = (sessionMeta) => {
-    setPayError("");
-    setProcessing(true);
-    const bookingId = "IS0PAY" + Math.floor(100000 + Math.random() * 900000);
-    const titleVal = (sessionMeta && sessionMeta.title) || "Selected Movie Show";
-    const seatsVal = (sessionMeta && sessionMeta.seats) || "Selected Seats";
-    const theatreVal = (sessionMeta && sessionMeta.theatre) || "PVR Cinemas: Brookefields, Coimbatore";
-    const showtimeVal = (sessionMeta && sessionMeta.showtime) || "Today - 07:30 PM";
-    const screenVal = (sessionMeta && sessionMeta.screen) || "AUDI 01";
+  const buildTicketPayload = (meta, paidAmountLabel, isZeroMode) => {
+    const liveExtractor = typeof window !== "undefined" && window.__IB_EXTRACT_SHOW__;
+    const freshCtx = liveExtractor ? liveExtractor(null) : {};
+    const merged = { ...freshCtx, ...(meta || {}) };
+
+    const titleVal =
+      (merged.title && !/instantbook-show|closed/i.test(merged.title) && merged.title.trim()) ||
+      "Selected Show";
+    const seatsVal =
+      (merged.seats && merged.seats.trim()) || "C8";
+    const posterVal = getSelectedMoviePoster(merged.poster);
     const resolvedEmail = (customerEmail || adminContactEmail || "").trim();
     const resolvedPhone = (customerPhone || adminContactPhone || "").trim();
 
+    return {
+      bookingId: (isZeroMode ? "IS0PAY" : "IS") + Math.floor(1000000 + Math.random() * 9000000),
+      title: titleVal,
+      poster: posterVal,
+      format: merged.format || "Tamil - 2D - Dolby Atmos",
+      theatre: merged.theatre || "PVR Cinemas: Brookefields, Coimbatore",
+      screen: merged.screen || "AUDI 01",
+      showtime: merged.showtime || "Today - 07:15 PM",
+      seats: seatsVal,
+      ticketCount: seatsVal,
+      amount: paidAmountLabel,
+      email: resolvedEmail || (isAdmin ? "Admin Pass" : "Guest User"),
+      phone: resolvedPhone || (isAdmin ? "Admin Number" : "User Number"),
+      method: isZeroMode ? (isAdmin ? "Admin Instant Book (₹0)" : "Real Pay OFF (₹0)") : method,
+      merchantUpi,
+      isAdminPass: isAdmin,
+      paidAt: new Date().toLocaleString()
+    };
+  };
+
+  const runZeroPayInstantBook = (sessionMeta) => {
+    setPayError("");
+    setProcessing(true);
     setTimeout(() => {
       setProcessing(false);
-      const passObj = {
-        bookingId,
-        title: titleVal,
-        poster: (sessionMeta && sessionMeta.poster) || getActivePosterFromDom(),
-        format: (sessionMeta && sessionMeta.format) || "Tamil - 2D - Dolby Atmos",
-        theatre: theatreVal,
-        screen: screenVal,
-        showtime: showtimeVal,
-        seats: seatsVal,
-        ticketCount: seatsVal,
-        amount: "₹0",
-        email: resolvedEmail || (isAdmin ? "Admin Pass" : "Guest User"),
-        phone: resolvedPhone || (isAdmin ? "Admin Number" : "User Number"),
-        method: isAdmin ? "Admin Instant Book (₹0)" : "Real Pay OFF (₹0)",
-        merchantUpi,
-        isAdminPass: isAdmin,
-        paidAt: new Date().toLocaleString()
-      };
+      const passObj = buildTicketPayload(sessionMeta, "₹0", true);
       onCloseCheckout && onCloseCheckout();
       onCloseNotice && onCloseNotice();
       onPaymentSuccess && onPaymentSuccess(passObj);
@@ -347,10 +361,9 @@ export default function AdminPaymentGate({
     }
 
     setProcessing(true);
-    const bookingId = "IS" + Math.floor(10000000 + Math.random() * 90000000);
-    const titleVal = (checkoutSession && checkoutSession.title) || "Selected Movie Show";
     const amountVal = (checkoutSession && checkoutSession.amount) || "₹240";
-    const posterUrl = (checkoutSession && checkoutSession.poster) || getActivePosterFromDom();
+    const titleVal = (checkoutSession && checkoutSession.title) || "Selected Movie Show";
+    const tempId = "IS" + Math.floor(10000000 + Math.random() * 90000000);
 
     const finalize = (ok) => {
       setProcessing(false);
@@ -358,30 +371,13 @@ export default function AdminPaymentGate({
         setPayError("Payment cancelled or not completed.");
         return;
       }
-      const passObj = {
-        bookingId,
-        title: titleVal,
-        poster: posterUrl,
-        format: (checkoutSession && checkoutSession.format) || "Tamil - 2D - Dolby Atmos",
-        theatre: (checkoutSession && checkoutSession.theatre) || "PVR Cinemas: Brookefields, Coimbatore",
-        screen: (checkoutSession && checkoutSession.screen) || "AUDI 02",
-        showtime: (checkoutSession && checkoutSession.showtime) || "Today - 07:30 PM",
-        seats: (checkoutSession && checkoutSession.seats) || "Selected Seats",
-        ticketCount: (checkoutSession && checkoutSession.seats) || "Selected Seats",
-        amount: amountVal,
-        email: emailTrim,
-        phone: customerPhone.trim(),
-        method: method === "RAZORPAY" ? "Razorpay" : method === "UPI_QR" ? "UPI QR" : method,
-        merchantUpi,
-        isAdminPass: false,
-        paidAt: new Date().toLocaleString()
-      };
+      const passObj = buildTicketPayload(checkoutSession, amountVal, false);
       onPaymentSuccess && onPaymentSuccess(passObj);
       autoDispatchTicket(passObj);
     };
 
     if (method === "RAZORPAY") {
-      openRazorpayIfAvailable(bookingId, amountVal, titleVal, finalize);
+      openRazorpayIfAvailable(tempId, amountVal, titleVal, finalize);
     } else {
       setTimeout(() => finalize(true), 650);
     }
@@ -439,8 +435,8 @@ export default function AdminPaymentGate({
 
       ctx.fillStyle = "#0f172a";
       ctx.font = "bold 22px sans-serif";
-      ctx.fillText(pass.showtime || "Today - 07:30 PM", cardX + 32, cardY + 298);
-      ctx.fillText(pass.screen || "AUDI 02", cardX + 430, cardY + 298);
+      ctx.fillText(pass.showtime || "Today - 07:15 PM", cardX + 32, cardY + 298);
+      ctx.fillText(pass.screen || "AUDI 01", cardX + 430, cardY + 298);
 
       ctx.fillStyle = "#64748b";
       ctx.font = "bold 14px sans-serif";
@@ -449,7 +445,7 @@ export default function AdminPaymentGate({
 
       ctx.fillStyle = "#e11d48";
       ctx.font = "bold 24px sans-serif";
-      ctx.fillText(String(pass.seats || "Selected Seats").slice(0, 26), cardX + 32, cardY + 396);
+      ctx.fillText(String(pass.seats || "").slice(0, 26), cardX + 32, cardY + 396);
 
       ctx.fillStyle = "#059669";
       ctx.font = "bold 22px sans-serif";
@@ -618,10 +614,10 @@ export default function AdminPaymentGate({
                 </div>
                 <div>
                   <div className="text-base font-extrabold text-white leading-tight">
-                    {checkoutSession.title || "Selected Movie Show"}
+                    {checkoutSession.title || "Selected Show"}
                   </div>
                   <div className="text-[11px] text-rose-300 font-medium">
-                    Seats: {checkoutSession.seats || "Selected Seats"} - {checkoutSession.theatre || "Coimbatore"}
+                    Seats: {checkoutSession.seats || "C8"} - {checkoutSession.theatre || "Coimbatore"}
                   </div>
                 </div>
               </div>
@@ -845,7 +841,7 @@ export default function AdminPaymentGate({
                 </div>
                 <div>
                   <div className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Screen</div>
-                  <div className="font-bold text-slate-900 mt-0.5">{ticketPass.screen || "AUDI 02"}</div>
+                  <div className="font-bold text-slate-900 mt-0.5">{ticketPass.screen || "AUDI 01"}</div>
                 </div>
                 <div>
                   <div className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Seats</div>
