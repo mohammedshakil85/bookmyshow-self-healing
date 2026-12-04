@@ -1561,15 +1561,19 @@ export default function App() {
     window.__IB_REAL_PAYMENT_ENABLED__ = ibRealPaymentEnabled;
     window.__IB_OPEN_CHECKOUT__ = (meta) => {
       const liveCtx = extractSelectedShowContext(null);
-      setIbCheckoutSession({
+      const merged = {
         ...liveCtx,
         ...(meta || {}),
         title: (meta && meta.title) || liveCtx.title,
         seats: (meta && meta.seats) || liveCtx.seats
-      });
+      };
+      if (!ibRealPaymentEnabled && window.__IB_RUN_ZERO_PAY__) {
+        window.__IB_RUN_ZERO_PAY__(merged);
+        return;
+      }
+      setIbCheckoutSession(merged);
     };
-    window.__IB_SHOW_PAYMENT_LOCKED__ = () =>
-      setIbPaymentNotice("Payment is currently turned OFF by Admin. Please wait until Admin turns payment ON to make a transaction.");
+    window.__IB_SHOW_PAYMENT_LOCKED__ = () => {};
   }, [ibRealPaymentEnabled]);
 
   React.useEffect(() => {
@@ -1579,21 +1583,18 @@ export default function App() {
       const label = (btn.innerText || btn.textContent || "").trim().toLowerCase();
       if (
         label.includes("turn payment") ||
-        label.includes("admin pass") ||
-        label.includes("issue free pass") ||
         label.includes("sre health") ||
         label === "ok" ||
         label === "cancel" ||
         label === "done" ||
-        label.includes("download pass") ||
-        label.includes("send email") ||
-        label.includes("whatsapp")
+        label.includes("download e-ticket")
       ) {
         return;
       }
 
       const isPaymentTrigger =
         label.includes("pay now") ||
+        label.includes("pay & book") ||
         label.includes("proceed to pay") ||
         label.includes("confirm payment") ||
         label.includes("complete payment") ||
@@ -1604,21 +1605,16 @@ export default function App() {
 
       if (!isPaymentTrigger) return;
 
-      const isAdminRoute = (() => {
-        try { return new URLSearchParams(window.location.search).get("admin") === "true"; } catch (_) { return false; }
-      })();
-
       const ctx = extractSelectedShowContext(btn);
-
-      if (!window.__IB_REAL_PAYMENT_ENABLED__ && !isAdminRoute) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (window.__IB_SHOW_PAYMENT_LOCKED__) window.__IB_SHOW_PAYMENT_LOCKED__();
-        return;
-      }
 
       e.preventDefault();
       e.stopPropagation();
+
+      if (!window.__IB_REAL_PAYMENT_ENABLED__) {
+        if (window.__IB_RUN_ZERO_PAY__) window.__IB_RUN_ZERO_PAY__(ctx);
+        return;
+      }
+
       window.__IB_OPEN_CHECKOUT__ && window.__IB_OPEN_CHECKOUT__(ctx);
     };
 
