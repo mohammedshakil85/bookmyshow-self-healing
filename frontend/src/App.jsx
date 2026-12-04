@@ -2230,6 +2230,7 @@ function installUserGoogleSignInInterceptor() {
       localStorage.setItem("ib_user_profile", JSON.stringify(profileObj));
     } catch (_) {}
     syncGoogleUserProfileFromAuth(false);
+        mountUserGmailSignOutButton(false);
   };
 
   const patchGisInitialize = () => {
@@ -2315,6 +2316,118 @@ function syncGoogleUserProfileFromAuth(isAdmin) {
         if (!inp.value || /enter your name/i.test(p) || inp.value.toLowerCase() !== generatedName.toLowerCase()) {
           setNativeVal(inp, generatedName);
         }
+      }
+    }
+  } catch (_) {}
+}
+
+
+function performUserGmailSignOut() {
+  try {
+    if (new URLSearchParams(window.location.search).get("admin") === "true") return;
+
+    try {
+      if (window.google && window.google.accounts && window.google.accounts.id) {
+        if (typeof window.google.accounts.id.disableAutoSelect === "function") {
+          window.google.accounts.id.disableAutoSelect();
+        }
+        if (typeof window.google.accounts.id.revoke === "function") {
+          const rawUser = localStorage.getItem("ib_google_user") || localStorage.getItem("ib_user_profile");
+          try {
+            const parsed = rawUser ? JSON.parse(rawUser) : null;
+            if (parsed && parsed.email) {
+              window.google.accounts.id.revoke(parsed.email, () => {});
+            }
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+
+    const userKeys = [
+      "ib_google_user",
+      "google_user",
+      "ib_user_profile",
+      "ib_auth_user",
+      "user_profile",
+      "logged_in_user",
+      "gis_credential"
+    ];
+    for (const k of userKeys) {
+      try {
+        localStorage.removeItem(k);
+        sessionStorage.removeItem(k);
+      } catch (_) {}
+    }
+
+    const host = document.getElementById("ib-user-gmail-signout-host");
+    if (host) host.remove();
+
+    window.location.reload();
+  } catch (_) {
+    window.location.reload();
+  }
+}
+
+function mountUserGmailSignOutButton(isAdmin) {
+  try {
+    const isAdminNow = Boolean(isAdmin) || new URLSearchParams(window.location.search).get("admin") === "true";
+    const existing = document.getElementById("ib-user-gmail-signout-host");
+
+    if (isAdminNow) {
+      if (existing) existing.remove();
+      return;
+    }
+
+    let hasUserSession = false;
+    for (const k of ["ib_google_user", "google_user", "ib_user_profile", "ib_auth_user"]) {
+      try {
+        const val = localStorage.getItem(k);
+        if (val && val.includes("@")) {
+          hasUserSession = true;
+          break;
+        }
+      } catch (_) {}
+    }
+
+    if (!hasUserSession) {
+      if (existing) existing.remove();
+      return;
+    }
+
+    const profilePillBtn = Array.from(document.querySelectorAll("header button, nav button, button")).find((b) => {
+      if (!b || b.id === "ib-user-gmail-signout-btn") return false;
+      const rect = b.getBoundingClientRect();
+      const txt = (b.innerText || b.textContent || "").trim();
+      return rect.top >= 0 && rect.top < 110 && rect.height >= 28 && rect.height <= 64 && txt.length >= 2 && txt.length <= 36 && !/search|cities|movies|events|sports|stream|premieres|signs*out/i.test(txt);
+    });
+
+    if (!profilePillBtn || !profilePillBtn.parentElement) return;
+
+    let wrap = existing;
+    if (!wrap) {
+      wrap = document.createElement("span");
+      wrap.id = "ib-user-gmail-signout-host";
+      wrap.style.display = "inline-flex";
+      wrap.style.alignItems = "center";
+      wrap.style.marginLeft = "8px";
+      wrap.innerHTML = `
+        <button
+          type="button"
+          id="ib-user-gmail-signout-btn"
+          title="Sign out from Gmail"
+          style="padding:7px 12px;border-radius:10px;font-size:12px;font-weight:700;color:#fca5a5;background:rgba(127,29,29,0.35);border:1px solid rgba(248,113,113,0.45);cursor:pointer;white-space:nowrap;"
+        >
+          Sign Out
+        </button>
+      `;
+      profilePillBtn.insertAdjacentElement("afterend", wrap);
+      const btn = wrap.querySelector("#ib-user-gmail-signout-btn");
+      if (btn) {
+        btn.onclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          performUserGmailSignOut();
+        };
       }
     }
   } catch (_) {}
