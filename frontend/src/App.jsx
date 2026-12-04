@@ -2286,114 +2286,137 @@ function mountUserGmailSignOutButton(isAdmin) {
 
 
 
+
+
 function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
   try {
-    const adminParam = new URLSearchParams(window.location.search).get("admin") === "true";
-    const activeAdmin = Boolean(isAdmin || adminParam);
+    const urlAdmin = new URLSearchParams(window.location.search).get("admin") === "true";
+    const activeAdmin = Boolean(isAdmin || urlAdmin);
+    const styleId = "ib-admin-rocksolid-lock-css";
 
     if (!activeAdmin) {
-      const styleTag = document.getElementById("ib-admin-exact-lock-css");
-      if (styleTag) styleTag.remove();
+      const st = document.getElementById(styleId);
+      if (st) st.remove();
       return;
     }
 
-    const ADMIN_LOCKED = {
+    const LOCKED_DATA = {
       name: "Mohammed Shakil",
       email: "mohammedshakil8584@gmail.com",
       phone: "7904814871"
     };
 
     try {
-      localStorage.setItem("ib_profile_admin_mohammed_shakil", JSON.stringify(ADMIN_LOCKED));
+      localStorage.setItem("ib_profile_admin_mohammed_shakil", JSON.stringify(LOCKED_DATA));
     } catch (_) {}
 
-    if (!document.getElementById("ib-admin-exact-lock-css")) {
-      const st = document.createElement("style");
-      st.id = "ib-admin-exact-lock-css";
-      st.textContent = `
-        input[data-ib-admin-locked="1"],
-        textarea[data-ib-admin-locked="1"] {
+    if (!document.getElementById(styleId)) {
+      const style = document.createElement("style");
+      style.id = styleId;
+      style.textContent = `
+        [data-ib-admin-locked-field="1"] {
           background-color: #3f3f46 !important;
           color: #e4e4e7 !important;
-          border-color: rgba(255, 255, 255, 0.16) !important;
+          border: 1px solid rgba(255, 255, 255, 0.2) !important;
+          border-radius: 12px !important;
           cursor: not-allowed !important;
           caret-color: transparent !important;
-          opacity: 0.92 !important;
+          user-select: none !important;
+          opacity: 0.95 !important;
         }
-        [data-ib-admin-hide="1"] {
+        [data-ib-admin-kill="1"] {
           display: none !important;
           visibility: hidden !important;
           pointer-events: none !important;
         }
       `;
-      document.head.appendChild(st);
+      document.head.appendChild(style);
     }
 
-    const setFieldValue = (el, val) => {
+    const forceSetValue = (el, val) => {
       try {
         const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-        const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
-        if (setter) setter.call(el, val);
-        else el.value = val;
+        const desc = Object.getOwnPropertyDescriptor(proto, "value");
+        if (desc && typeof desc.set === "function") {
+          desc.set.call(el, val);
+        } else {
+          el.value = val;
+        }
+        el.setAttribute("value", val);
         el.dispatchEvent(new Event("input", { bubbles: true }));
         el.dispatchEvent(new Event("change", { bubbles: true }));
       } catch (_) {}
     };
 
-    const inputs = Array.from(document.querySelectorAll("input, textarea"));
-    for (const inp of inputs) {
-      const type = (inp.getAttribute("type") || "").toLowerCase();
-      const ph = (inp.getAttribute("placeholder") || "").toLowerCase();
-      const lbl = (inp.labels?.[0]?.innerText || "").toLowerCase();
-      const parentText = (inp.parentElement?.innerText || "").toLowerCase();
-      const combined = `${type} ${ph} ${lbl} ${parentText}`;
+    // Replace "Guest Movie Buff" header in Admin drawer with "Mohammed Shakil" and hide guest subtitle
+    for (const h of Array.from(document.querySelectorAll("h1, h2, h3, h4, p, span, div"))) {
+      if (!h || h.children.length > 0) continue;
+      const t = (h.textContent || "").trim();
+      if (t === "Guest Movie Buff") {
+        h.textContent = "Mohammed Shakil";
+      } else if (/save your details for 1-click checkout/i.test(t)) {
+        h.setAttribute("data-ib-admin-kill", "1");
+      }
+    }
+
+    // Lock Full Name, Email Address, Mobile Number fields in Admin mode
+    const allInputs = Array.from(document.querySelectorAll("input, textarea"));
+    for (const inp of allInputs) {
+      if (!inp) continue;
+      const typeAttr = (inp.getAttribute("type") || "").toLowerCase();
+      const phAttr = (inp.getAttribute("placeholder") || "").toLowerCase();
+      const lblText = (inp.labels?.[0]?.innerText || "").toLowerCase();
+      const prevText = (inp.previousElementSibling?.textContent || inp.parentElement?.innerText || "").toLowerCase();
+      const combined = `${typeAttr} ${phAttr} ${lblText} ${prevText}`;
 
       if (/upi|search|city|movie|cinema/i.test(combined) && !/email|gmail|mohammedshakil8584@gmail.com/i.test(combined)) {
         continue;
       }
 
       let kind = null;
-      if (type === "email" || /email|mail|@gmail|mohammedshakil8584@gmail.com/i.test(combined)) {
+      if (typeAttr === "email" || /email|mail|@gmail|example.com|mohammedshakil8584@gmail.com/i.test(combined)) {
         kind = "email";
-      } else if (type === "tel" || /mobile|phone|ph.?no|number|7904814871/i.test(combined)) {
+      } else if (typeAttr === "tel" || /mobile|phone|ph.?no|number|98765|7904814871/i.test(combined)) {
         kind = "phone";
-      } else if (/full name|your name|enter your name|name|mohammed shakil/i.test(combined)) {
+      } else if (/full name|your name|enter your name|name|mohammed shakil/i.test(combined)) {
         kind = "name";
       }
 
       if (kind) {
-        const val = ADMIN_LOCKED[kind];
-        inp.setAttribute("data-ib-admin-locked", "1");
-        inp.setAttribute("data-ib-admin-val", val);
+        const expectedVal = LOCKED_DATA[kind];
+        inp.setAttribute("data-ib-admin-locked-field", "1");
+        inp.setAttribute("data-ib-admin-expected", expectedVal);
         inp.setAttribute("readonly", "true");
         inp.setAttribute("aria-readonly", "true");
         inp.setAttribute("autocomplete", "off");
         inp.tabIndex = -1;
-        if (inp.value !== val) {
-          setFieldValue(inp, val);
+        if (inp.value !== expectedVal) {
+          forceSetValue(inp, expectedVal);
         }
       }
     }
 
+    // Hide "Save Profile" / "Save Changes" and right-side exit/sign-out buttons in Admin mode
     for (const btn of Array.from(document.querySelectorAll("button"))) {
+      if (!btn) continue;
       const bTxt = (btn.innerText || btn.textContent || "").trim().toLowerCase();
-      const bAttr = ((btn.getAttribute("title") || "") + " " + (btn.getAttribute("aria-label") || "")).toLowerCase();
+      const bMeta = ((btn.getAttribute("title") || "") + " " + (btn.getAttribute("aria-label") || "")).toLowerCase();
       if (
         bTxt.includes("save profile") ||
         bTxt.includes("save changes") ||
         bTxt.includes("sign out") ||
-        bAttr.includes("sign out") ||
-        bAttr.includes("logout") ||
-        bAttr.includes("exit")
+        bMeta.includes("sign out") ||
+        bMeta.includes("logout") ||
+        bMeta.includes("exit")
       ) {
-        btn.setAttribute("data-ib-admin-hide", "1");
-        const row = btn.parentElement;
-        if (row) {
-          for (const sib of Array.from(row.querySelectorAll("button"))) {
+        btn.setAttribute("data-ib-admin-kill", "1");
+        const parent = btn.parentElement;
+        if (parent) {
+          for (const sib of Array.from(parent.querySelectorAll("button"))) {
             if (sib !== btn) {
               const sTxt = (sib.innerText || sib.textContent || "").trim();
               if (!sTxt || sTxt.length <= 3) {
-                sib.setAttribute("data-ib-admin-hide", "1");
+                sib.setAttribute("data-ib-admin-kill", "1");
               }
             }
           }
@@ -2401,40 +2424,45 @@ function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
       }
     }
 
-    if (!window.__IB_ADMIN_EXACT_GUARD__) {
-      window.__IB_ADMIN_EXACT_GUARD__ = true;
+    if (!window.__IB_ADMIN_ROCKSOLID_GUARD__) {
+      window.__IB_ADMIN_ROCKSOLID_GUARD__ = true;
 
-      const stopEdit = (e) => {
+      const blockEditEvent = (e) => {
         if (new URLSearchParams(window.location.search).get("admin") !== "true") return;
-        const target = e.target?.closest ? e.target.closest("[data-ib-admin-locked='1']") : null;
-        if (target) {
-          const expected = target.getAttribute("data-ib-admin-val");
-          if (expected && target.value !== expected) setFieldValue(target, expected);
+        const fieldEl = e.target?.closest ? e.target.closest("[data-ib-admin-locked-field='1']") : null;
+        if (fieldEl) {
+          const expected = fieldEl.getAttribute("data-ib-admin-expected");
+          if (expected && fieldEl.value !== expected) {
+            forceSetValue(fieldEl, expected);
+          }
           e.preventDefault();
           e.stopPropagation();
           if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
         }
       };
 
-      ["pointerdown", "mousedown", "click", "focus", "focusin", "beforeinput", "keydown"].forEach((evt) => {
-        document.addEventListener(evt, stopEdit, true);
+      ["pointerdown", "mousedown", "click", "focus", "focusin", "beforeinput", "keydown"].forEach((evtName) => {
+        document.addEventListener(evtName, blockEditEvent, true);
       });
 
-      const obs = new MutationObserver(() => {
+      const observer = new MutationObserver(() => {
         if (new URLSearchParams(window.location.search).get("admin") !== "true") return;
         enforceAdminLockedFieldsAndRedCircle(true);
       });
-      obs.observe(document.documentElement, { childList: true, subtree: true });
+      observer.observe(document.documentElement, { childList: true, subtree: true });
 
       setInterval(() => {
         if (new URLSearchParams(window.location.search).get("admin") !== "true") return;
         enforceAdminLockedFieldsAndRedCircle(true);
-      }, 250);
+      }, 200);
     }
   } catch (_) {}
 }
 
 export default function App() {
+  useEffect(() => {
+    enforceAdminLockedFieldsAndRedCircle(isAdmin);
+  }, [isAdmin]);
   const isAdmin = React.useMemo(() => {
     try {
       return new URLSearchParams(window.location.search).get("admin") === "true";
