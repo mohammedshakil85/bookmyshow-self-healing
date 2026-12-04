@@ -1556,8 +1556,25 @@ function loadActiveUser() {
 
 function saveActiveUser(u) {
   try {
-    if (u) localStorage.setItem(IB_ACTIVE_USER_KEY, JSON.stringify(u));
-    else localStorage.removeItem(IB_ACTIVE_USER_KEY);
+    if (u && typeof u === "object") {
+      const em = String(u.email || "").trim().toLowerCase();
+      const rawNm = String(u.name || "").trim();
+      const cleanNm = (em && typeof deriveNameFromEmailPrefix === "function" ? deriveNameFromEmailPrefix(em) : "") || rawNm.replace(/\d+/g, "").trim() || em;
+      const normalized = Object.assign({}, u, {
+        email: em || u.email || "",
+        name: cleanNm || rawNm
+      });
+      localStorage.setItem(IB_ACTIVE_USER_KEY, JSON.stringify(normalized));
+      if (em) {
+        localStorage.setItem("ib_google_user", JSON.stringify({ email: em, name: normalized.name }));
+        localStorage.setItem("ib_user_profile", JSON.stringify({ email: em, name: normalized.name }));
+      }
+    } else {
+      localStorage.removeItem(IB_ACTIVE_USER_KEY);
+      ["ib_google_user", "ib_user_profile", "google_user", "ib_auth_user", "user_profile", "logged_in_user", "gis_credential"].forEach((k) => {
+        try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (_) {}
+      });
+    }
   } catch (_) {}
 }
 
@@ -2078,6 +2095,8 @@ function installUserGoogleSignInInterceptor() {
     try {
       localStorage.setItem("ib_google_user", JSON.stringify(profileObj));
       localStorage.setItem("ib_user_profile", JSON.stringify(profileObj));
+      localStorage.setItem(IB_ACTIVE_USER_KEY, JSON.stringify(profileObj));
+      try { window.dispatchEvent(new Event("storage")); } catch (_) {}
     } catch (_) {}
   };
 
@@ -2874,8 +2893,11 @@ export default function App() {
         onBreakerRecovered={() => setBreakerWaitSeconds(0)}
         currentUser={currentUser}
         onLoginUser={(u) => {
-          setCurrentUser(u);
-          saveActiveUser(u);
+          const em = String(u?.email || "").trim().toLowerCase();
+          const cleanNm = (!isAdmin && em && typeof deriveNameFromEmailPrefix === "function" ? deriveNameFromEmailPrefix(em) : "") || String(u?.name || "").trim() || em;
+          const nextU = u && typeof u === "object" ? Object.assign({}, u, { email: em || u.email, name: cleanNm }) : u;
+          setCurrentUser(nextU);
+          saveActiveUser(nextU);
           setShowLoginModal(false);
           if (pendingCheckoutCtx) {
             const nextCtx = pendingCheckoutCtx;
