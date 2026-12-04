@@ -2302,6 +2302,8 @@ if (typeof window !== "undefined" && !window.__IB_ADMIN_CLICK_TRIGGER__) {
 
 function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
   try {
+    const activeAdmin = Boolean(isAdmin) || new URLSearchParams(window.location.search).get("admin") === "true";
+    if (!activeAdmin) return;
     const isAdminNow = Boolean(isAdmin) || new URLSearchParams(window.location.search).get("admin") === "true";
     const styleId = "ib-admin-smooth-lock-style";
 
@@ -2565,14 +2567,23 @@ function syncUserPageInlineAuth() {
       }
     }
 
-    // Place Sign Out button in top header bar (visible on user page)
+    // Place Sign Out button in top header bar ONLY after user logs in
     let headerSignOut = document.getElementById("ib-user-header-signout");
-    if (!headerSignOut) {
+    if (!signedUser) {
+      if (headerSignOut) headerSignOut.remove();
+    } else if (!headerSignOut) {
       const topRightAnchor = Array.from(document.querySelectorAll("header button, nav button, button")).find((b) => {
         if (!b || b.id === "ib-user-header-signout" || b.id === "ib-user-drawer-signout") return false;
         const r = b.getBoundingClientRect();
-        const txt = (b.innerText || b.textContent || "").trim();
-        return r.top >= 0 && r.top < 120 && r.right > 450 && txt.length >= 2 && txt.length <= 45 && !/search|cities|all/i.test(txt);
+        const txt = (b.innerText || b.textContent || "").trim().toLowerCase();
+        return (
+          r.top >= 0 &&
+          r.top < 120 &&
+          r.right > 450 &&
+          txt.length >= 2 &&
+          txt.length <= 45 &&
+          !/^log\s*in$|^sign\s*in$|^sign\s*out$|search|cities|all/i.test(txt)
+        );
       });
 
       if (topRightAnchor) {
