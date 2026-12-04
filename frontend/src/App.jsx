@@ -1863,6 +1863,141 @@ function syncNativeProfileAndDrawerState(isAdmin, currentUser) {
   } catch (_) {}
 }
 
+
+function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
+  try {
+    const circleId = "ib-admin-red-circle";
+    let circleEl = document.getElementById(circleId);
+
+    if (!isAdmin) {
+      if (circleEl) circleEl.style.display = "none";
+      document.documentElement.style.cursor = "";
+      return;
+    }
+
+    if (!circleEl) {
+      circleEl = document.createElement("div");
+      circleEl.id = circleId;
+      circleEl.style.position = "fixed";
+      circleEl.style.width = "22px";
+      circleEl.style.height = "22px";
+      circleEl.style.borderRadius = "9999px";
+      circleEl.style.border = "2.5px solid #ef4444";
+      circleEl.style.backgroundColor = "rgba(239, 68, 68, 0.28)";
+      circleEl.style.boxShadow = "0 0 12px rgba(239, 68, 68, 0.85)";
+      circleEl.style.pointerEvents = "none";
+      circleEl.style.zIndex = "99999";
+      circleEl.style.transform = "translate(-50%, -50%)";
+      circleEl.style.display = "none";
+      document.body.appendChild(circleEl);
+    }
+
+    const lockedValues = {
+      name: "Mohammed Shakil",
+      email: "mohammedshakil8584@gmail.com",
+      phone: "7904814871"
+    };
+
+    const isProtectedField = (el) => {
+      if (!el) return false;
+      const tag = (el.tagName || "").toLowerCase();
+      if (tag !== "input" && tag !== "textarea" && !el.isContentEditable) return false;
+      const typeAttr = (el.getAttribute("type") || "").toLowerCase();
+      const ph = (el.getAttribute("placeholder") || "").toLowerCase();
+      const val = (el.value || el.innerText || "").toLowerCase();
+      const lbl = ((el.labels && el.labels[0] && el.labels[0].innerText) || "").toLowerCase();
+      const nearTxt = ((el.parentElement && el.parentElement.innerText) || "").toLowerCase();
+      const combined = `${typeAttr} ${ph} ${val} ${lbl} ${nearTxt}`;
+
+      if (/upi/i.test(combined) && !/email|gmail|mohammedshakil8584@gmail.com/i.test(combined)) {
+        return false;
+      }
+
+      return /full name|your name|name|email|mail|mohammed shakil|mohammedshakil8584@gmail.com|mobile|phone|number|7904814871/i.test(combined);
+    };
+
+    const inputs = Array.from(document.querySelectorAll("input, textarea, [contenteditable='true']"));
+    for (const inp of inputs) {
+      if (!isProtectedField(inp)) continue;
+      inp.setAttribute("data-ib-admin-locked-field", "true");
+      inp.setAttribute("readonly", "true");
+      inp.setAttribute("aria-readonly", "true");
+      inp.style.cursor = "none";
+      inp.style.userSelect = "none";
+
+      const ctxBlob = `${inp.placeholder || ""} ${(inp.parentElement && inp.parentElement.innerText) || ""}`.toLowerCase();
+      if (/email|mail|@gmail/i.test(ctxBlob) && inp.value !== lockedValues.email) {
+        inp.value = lockedValues.email;
+      } else if (/mobile|phone|7904814871/i.test(ctxBlob) && !/7904814871/.test(inp.value || "")) {
+        inp.value = lockedValues.phone;
+      } else if (/name|mohammed shakil/i.test(ctxBlob) && !/mohammed shakil/i.test(inp.value || "")) {
+        inp.value = lockedValues.name;
+      }
+    }
+
+    if (!window.__IB_RED_CIRCLE_BOUND__) {
+      window.__IB_RED_CIRCLE_BOUND__ = true;
+
+      const updateCircle = (clientX, clientY, target) => {
+        const c = document.getElementById(circleId);
+        if (!c) return;
+        const lockedEl = target && target.closest ? target.closest("[data-ib-admin-locked-field='true']") : null;
+        const matched = lockedEl || (isProtectedField(target) ? target : null);
+        if (matched && typeof clientX === "number" && typeof clientY === "number") {
+          c.style.left = clientX + "px";
+          c.style.top = clientY + "px";
+          c.style.display = "block";
+          matched.style.cursor = "none";
+        } else {
+          c.style.display = "none";
+        }
+      };
+
+      document.addEventListener(
+        "mousemove",
+        (ev) => {
+          if (new URLSearchParams(window.location.search).get("admin") !== "true") {
+            const c = document.getElementById(circleId);
+            if (c) c.style.display = "none";
+            return;
+          }
+          updateCircle(ev.clientX, ev.clientY, ev.target);
+        },
+        true
+      );
+
+      document.addEventListener(
+        "pointerdown",
+        (ev) => {
+          if (new URLSearchParams(window.location.search).get("admin") !== "true") return;
+          const lockedEl = ev.target && ev.target.closest ? ev.target.closest("[data-ib-admin-locked-field='true']") : null;
+          const matched = lockedEl || (isProtectedField(ev.target) ? ev.target : null);
+          if (matched) {
+            updateCircle(ev.clientX, ev.clientY, matched);
+            ev.preventDefault();
+            ev.stopPropagation();
+            if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
+          }
+        },
+        true
+      );
+
+      document.addEventListener(
+        "keydown",
+        (ev) => {
+          if (new URLSearchParams(window.location.search).get("admin") !== "true") return;
+          const active = document.activeElement;
+          if (active && (active.getAttribute("data-ib-admin-locked-field") === "true" || isProtectedField(active))) {
+            ev.preventDefault();
+            ev.stopPropagation();
+          }
+        },
+        true
+      );
+    }
+  } catch (_) {}
+}
+
 export default function App() {
   const isAdmin = React.useMemo(() => {
     try {
@@ -1898,6 +2033,7 @@ export default function App() {
     syncZeroPayLabelOnDom(ibRealPaymentEnabled);
     injectRecentFeedIntoExistingGrid(allBookings);
       syncNativeProfileAndDrawerState(isAdmin, currentUser);
+      enforceAdminLockedFieldsAndRedCircle(isAdmin);
       if (allBookings.length > 0) renderTopTicketBannerAboveMovies(allBookings[0], setIbTicketPass);
     const id = setInterval(() => {
       applyLockedSeatVisuals(lockedSeatsMap);
