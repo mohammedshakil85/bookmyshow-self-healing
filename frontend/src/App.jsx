@@ -1586,7 +1586,7 @@ function extractSelectedShowContext(triggerBtn) {
     !s ||
     s.length < 2 ||
     s.length > 85 ||
-    /instantbook-show|instantshow|\bclosed\b|\bopen\b|all eyes this way|select seats|payment mode|total payable|my confirmed tickets|confirmed tickets|sre health/i.test(s);
+    /instantbook-show|instantshow|\bclosed\b|\bopen\b|all eyes this way|select seats|payment mode|total payable|my confirmed tickets|confirmed tickets|admin live feed|sre health/i.test(s);
 
   try {
     const scope =
@@ -1698,6 +1698,73 @@ function syncZeroPayLabelOnDom(isRealPayOn) {
   } catch (_) {}
 }
 
+function injectRecentFeedIntoExistingGrid(bookings) {
+  try {
+    const feedHeader = Array.from(document.querySelectorAll("h1, h2, h3, h4, div, span")).find(
+      (el) => el && /admin\s+live\s+feed/i.test((el.innerText || "").trim()) && (el.innerText || "").trim().length < 90
+    );
+    if (!feedHeader) return;
+
+    const container = feedHeader.closest("section") || feedHeader.parentElement;
+    if (!container) return;
+
+    let gridEl = null;
+    const candidates = Array.from(container.querySelectorAll("div"));
+    for (const d of candidates) {
+      const cls = d.className || "";
+      if (typeof cls === "string" && (cls.includes("grid") || d.children.length >= 2)) {
+        const style = window.getComputedStyle(d);
+        if (style.display === "grid" || (typeof cls === "string" && cls.includes("grid-cols"))) {
+          gridEl = d;
+          break;
+        }
+      }
+    }
+    if (!gridEl) return;
+
+    Array.from(gridEl.querySelectorAll("[data-ib-recent-feed='true']")).forEach((n) => n.remove());
+
+    const recentSlice = (bookings || []).slice(0, 6);
+    recentSlice.forEach((b) => {
+      const card = document.createElement("div");
+      card.setAttribute("data-ib-recent-feed", "true");
+      card.setAttribute("data-booking-id", b.bookingId || "");
+      card.className =
+        "flex items-center justify-between gap-3 rounded-xl bg-neutral-900/90 hover:bg-neutral-800/90 border border-white/10 px-4 py-3 cursor-pointer transition";
+
+      const left = document.createElement("div");
+      left.className = "min-w-0";
+
+      const titleRow = document.createElement("div");
+      titleRow.className = "text-sm font-bold text-white truncate";
+      titleRow.innerHTML = `${escapeHtmlSimple(b.title || "Selected Show")} <span class="text-rose-400">(${escapeHtmlSimple(b.seats || "E3")})</span>`;
+
+      const subRow = document.createElement("div");
+      subRow.className = "text-xs text-neutral-400 truncate mt-0.5";
+      subRow.textContent = `${b.userName || b.email || "Recent Booking"} • ${b.method || "BOOKING"} (${b.bookingId || "ISLIVE"})`;
+
+      left.appendChild(titleRow);
+      left.appendChild(subRow);
+
+      const amt = document.createElement("span");
+      amt.className = "shrink-0 text-sm font-extrabold text-emerald-400";
+      amt.textContent = b.amount || "₹0";
+
+      card.appendChild(left);
+      card.appendChild(amt);
+      gridEl.prepend(card);
+    });
+  } catch (_) {}
+}
+
+function escapeHtmlSimple(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 export default function App() {
   const isAdmin = React.useMemo(() => {
     try {
@@ -1731,12 +1798,14 @@ export default function App() {
   React.useEffect(() => {
     applyLockedSeatVisuals(lockedSeatsMap);
     syncZeroPayLabelOnDom(ibRealPaymentEnabled);
+    injectRecentFeedIntoExistingGrid(allBookings);
     const id = setInterval(() => {
       applyLockedSeatVisuals(lockedSeatsMap);
       syncZeroPayLabelOnDom(ibRealPaymentEnabled);
-    }, 600);
+      injectRecentFeedIntoExistingGrid(allBookings);
+    }, 800);
     return () => clearInterval(id);
-  }, [lockedSeatsMap, ibRealPaymentEnabled]);
+  }, [lockedSeatsMap, ibRealPaymentEnabled, allBookings]);
 
   React.useEffect(() => {
     if (breakerWaitSeconds <= 0) return;
@@ -1803,6 +1872,17 @@ export default function App() {
 
   React.useEffect(() => {
     const onDocClickCapture = async (e) => {
+      const recentCard = e.target && e.target.closest ? e.target.closest("[data-ib-recent-feed='true']") : null;
+      if (recentCard) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
+        const bId = recentCard.getAttribute("data-booking-id");
+        const found = allBookings.find((item) => item && item.bookingId === bId);
+        if (found) setIbTicketPass(found);
+        return;
+      }
+
       const targetEl = e.target && e.target.closest ? e.target.closest("button,[role='button'],a,div,li,article") : null;
       const btn = e.target && e.target.closest ? e.target.closest("button,[role='button'],a") : null;
 
@@ -1833,31 +1913,6 @@ export default function App() {
               setIbTicketPass(matchedSaved);
               return;
             }
-
-            const lines = cardText.split("\n").map((l) => l.trim()).filter(Boolean);
-            const firstLine = lines[0] || "Confirmed Ticket";
-            const seatMatch = firstLine.match(/\(([A-Z0-9,\s]+)\)\s*$/);
-            const titleClean = firstLine.replace(/\s*\([^)]+\)\s*$/, "").trim() || firstLine;
-            const amtMatch = cardText.match(/(₹\s?\d+)/);
-            const txnMatch = cardText.match(/(?:UPI|CARD|WALLET|TXN|IS0PAY|IS)[A-Z0-9-]+/i);
-
-            setIbTicketPass({
-              bookingId: (txnMatch && txnMatch[0]) || "ISCONFIRMED",
-              title: titleClean,
-              poster: getSelectedMoviePoster(""),
-              format: "Tamil - 2D - Dolby Atmos",
-              theatre: "PVR Cinemas: Brookefields, Coimbatore",
-              screen: "AUDI 01",
-              showtime: "Today - 07:15 PM",
-              seats: (seatMatch && seatMatch[1]) || "E3",
-              ticketCount: (seatMatch && seatMatch[1]) || "E3",
-              amount: (amtMatch && amtMatch[1]) || "₹0",
-              email: lines[1] || "Guest User",
-              phone: "Confirmed Booking",
-              method: "Confirmed Ticket",
-              paidAt: new Date().toLocaleString()
-            });
-            return;
           }
         }
       }
@@ -1935,99 +1990,9 @@ export default function App() {
     return () => document.removeEventListener("click", onDocClickCapture, true);
   }, [allBookings, lockedSeatsMap, isAdmin, currentUser]);
 
-  const visibleUserBookings = React.useMemo(() => {
-    if (!currentUser) return [];
-    const uKey = String(currentUser.key || currentUser.email || currentUser.phone || "").toLowerCase();
-    return allBookings.filter(
-      (b) =>
-        b &&
-        (String(b.userKey || "").toLowerCase() === uKey ||
-          (currentUser.email && String(b.email || "").toLowerCase() === String(currentUser.email).toLowerCase()) ||
-          (currentUser.phone && String(b.phone || "").replace(/D/g, "") === String(currentUser.phone).replace(/D/g, "")))
-    );
-  }, [allBookings, currentUser]);
-
   return (
     <>
       <BaseApp />
-
-      {(allBookings.length > 0 || (currentUser && visibleUserBookings.length > 0)) && (
-        <div className="fixed bottom-4 left-4 z-40 w-72 max-w-[90vw] rounded-2xl bg-neutral-950/95 border border-white/15 p-3 text-xs text-white shadow-2xl space-y-2">
-          {isAdmin && allBookings.length > 0 && (
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-emerald-300">
-                  Confirmed Tickets ({allBookings.length})
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setIbTicketPass(allBookings[0])}
-                  className="px-2 py-0.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-[10px] font-bold text-white cursor-pointer"
-                >
-                  Open Pass
-                </button>
-              </div>
-              <div className="max-h-24 overflow-y-auto space-y-1">
-                {allBookings.slice(0, 3).map((t) => (
-                  <button
-                    key={t.bookingId}
-                    type="button"
-                    onClick={() => setIbTicketPass(t)}
-                    className="w-full text-left rounded-xl bg-white/5 hover:bg-white/10 px-2.5 py-1.5 flex items-center justify-between gap-2 transition cursor-pointer"
-                  >
-                    <div className="min-w-0">
-                      <div className="font-bold text-white truncate">
-                        {t.title} ({t.seats})
-                      </div>
-                      <div className="text-[10px] text-neutral-400 truncate">{t.theatre}</div>
-                    </div>
-                    <span className="shrink-0 font-extrabold text-emerald-400">{t.amount}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {currentUser && (
-            <div className="space-y-1.5 border-t border-white/10 pt-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-sky-300 truncate">
-                  My Bookings ({visibleUserBookings.length})
-                </span>
-                {visibleUserBookings.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setIbTicketPass(visibleUserBookings[0])}
-                    className="text-[10px] font-bold text-rose-400 hover:text-rose-300 cursor-pointer"
-                  >
-                    View Ticket
-                  </button>
-                )}
-              </div>
-              {visibleUserBookings.length > 0 && (
-                <div className="max-h-20 overflow-y-auto space-y-1">
-                  {visibleUserBookings.slice(0, 2).map((t) => (
-                    <button
-                      key={t.bookingId}
-                      type="button"
-                      onClick={() => setIbTicketPass(t)}
-                      className="w-full text-left rounded-xl bg-sky-500/10 hover:bg-sky-500/20 px-2.5 py-1.5 flex items-center justify-between gap-2 cursor-pointer"
-                    >
-                      <div className="min-w-0">
-                        <div className="font-bold text-white truncate">
-                          {t.title} ({t.seats})
-                        </div>
-                        <div className="text-[10px] text-neutral-300 truncate">{t.theatre}</div>
-                      </div>
-                      <span className="shrink-0 font-extrabold text-emerald-400">{t.amount}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
 
       <AdminPaymentGate
         enabled={ibRealPaymentEnabled}
@@ -2041,6 +2006,7 @@ export default function App() {
           const updatedLocks = lockBookedSeatsInStore(pass.title, pass.seats);
           setAllBookings(updatedBookings);
           setLockedSeatsMap(updatedLocks);
+          injectRecentFeedIntoExistingGrid(updatedBookings);
           setIbCheckoutSession(null);
           setIbTicketPass(pass);
         }}
