@@ -2446,61 +2446,55 @@ function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
 }
 
 
-function runUserPageAuthOnly() {
-  try {
-    const isAdminRoute = new URLSearchParams(window.location.search).get("admin") === "true";
-    const barId = "ib-user-page-google-bar";
-    if (isAdminRoute) {
-      const existing = document.getElementById(barId);
-      if (existing) existing.remove();
-      return;
-    }
 
-    const toCleanName = (emailStr) => {
-      const prefix = String(emailStr || "").split("@")[0] || "";
-      const cleaned = prefix
+
+function syncUserPageInlineAuth() {
+  try {
+    if (new URLSearchParams(window.location.search).get("admin") === "true") return;
+
+    const oldFixed = document.getElementById("ib-user-page-google-bar");
+    if (oldFixed) oldFixed.remove();
+
+    const cleanNameFromEmail = (em) => {
+      const prefix = String(em || "").split("@")[0] || "";
+      const words = prefix
         .replace(/\d+/g, " ")
         .replace(/[._-]+/g, " ")
         .replace(/[^a-zA-Z\s]/g, " ")
         .replace(/\s+/g, " ")
-        .trim();
-      if (!cleaned) return "";
-      return cleaned
+        .trim()
         .split(" ")
-        .filter(Boolean)
-        .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
-        .join(" ");
+        .filter(Boolean);
+      return words.map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(" ");
     };
 
-    const setField = (el, value) => {
+    const setInputValue = (el, val) => {
       try {
         const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
         const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
-        if (setter) setter.call(el, value);
-        else el.value = value;
+        if (setter) setter.call(el, val);
+        else el.value = val;
         el.dispatchEvent(new Event("input", { bubbles: true }));
         el.dispatchEvent(new Event("change", { bubbles: true }));
       } catch (_) {}
     };
 
-    const readUser = () => {
-      for (const k of ["ib_google_user", "ib_user_profile", "google_user", "ib_auth_user"]) {
-        try {
-          const raw = localStorage.getItem(k);
-          if (!raw) continue;
-          const parsed = JSON.parse(raw);
-          const em = String(parsed?.email || parsed?.user?.email || "").trim().toLowerCase();
-          if (em && em.includes("@")) {
-            const nm = toCleanName(em) || String(parsed?.name || "").replace(/\d+/g, "").trim() || em;
-            return { email: em, name: nm };
-          }
-        } catch (_) {}
-      }
-      return null;
-    };
+    let signedUser = null;
+    for (const k of ["ib_google_user", "ib_user_profile", "google_user", "ib_auth_user"]) {
+      try {
+        const raw = localStorage.getItem(k);
+        if (!raw) continue;
+        const data = JSON.parse(raw);
+        const em = String(data?.email || data?.user?.email || "").trim().toLowerCase();
+        if (em && em.includes("@")) {
+          const nm = cleanNameFromEmail(em) || String(data?.name || "").replace(/\d+/g, "").trim() || em;
+          signedUser = { email: em, name: nm };
+          break;
+        }
+      } catch (_) {}
+    }
 
-    const currentUser = readUser();
-    if (currentUser) {
+    if (signedUser) {
       for (const inp of Array.from(document.querySelectorAll("input, textarea"))) {
         if (!inp || inp.closest("[data-admin-panel='true']")) continue;
         const t = (inp.getAttribute("type") || "").toLowerCase();
@@ -2510,86 +2504,63 @@ function runUserPageAuthOnly() {
         const info = `${t} ${p} ${l} ${wrap}`;
 
         if (t === "email" || /email|mail|@gmail/i.test(info)) {
-          if (inp.value !== currentUser.email) setField(inp, currentUser.email);
+          if (inp.value !== signedUser.email) setInputValue(inp, signedUser.email);
         } else if (/full name|your name|enter your name|\bname\b/i.test(info) && !/upi|city|search/i.test(info)) {
-          if (inp.value !== currentUser.name) setField(inp, currentUser.name);
+          if (inp.value !== signedUser.name) setInputValue(inp, signedUser.name);
         }
       }
     }
 
-    let bar = document.getElementById(barId);
-    if (!bar) {
-      bar = document.createElement("div");
-      bar.id = barId;
-      bar.style.position = "fixed";
-      bar.style.top = "14px";
-      bar.style.right = "16px";
-      bar.style.zIndex = "9999";
-      bar.style.display = "flex";
-      bar.style.alignItems = "center";
-      bar.style.gap = "8px";
-      document.body.appendChild(bar);
+    const existingBtn = document.getElementById("ib-inline-user-signout-btn");
+    if (!signedUser) {
+      if (existingBtn) existingBtn.remove();
+      return;
     }
 
-    if (currentUser) {
-      bar.innerHTML = `
-        <span style="padding:7px 11px;border-radius:10px;font-size:12px;font-weight:600;color:#e4e4e7;background:rgba(24,24,27,0.92);border:1px solid rgba(255,255,255,0.16);max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-          ${currentUser.email}
-        </span>
-        <button
-          type="button"
-          id="ib-user-signout-btn"
-          style="padding:7px 12px;border-radius:10px;font-size:12px;font-weight:700;color:#fca5a5;background:rgba(127,29,29,0.75);border:1px solid rgba(248,113,113,0.5);cursor:pointer;white-space:nowrap;"
-        >
-          Sign Out
-        </button>
-      `;
-      const btn = bar.querySelector("#ib-user-signout-btn");
-      if (btn) {
-        btn.onclick = () => {
+    const headerProfileBtn = Array.from(document.querySelectorAll("header button, nav button, button")).find((b) => {
+      if (!b || b.id === "ib-inline-user-signout-btn") return false;
+      const r = b.getBoundingClientRect();
+      const txt = (b.innerText || b.textContent || "").trim();
+      return r.top >= 0 && r.top < 110 && r.height >= 26 && r.height <= 64 && txt.length >= 2 && txt.length <= 36 && !/search|cities|movies|events|sports|stream|premieres|sign\s*out/i.test(txt);
+    });
+
+    if (headerProfileBtn && !document.getElementById("ib-inline-user-signout-btn")) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.id = "ib-inline-user-signout-btn";
+      btn.textContent = "Sign Out";
+      btn.style.marginLeft = "8px";
+      btn.style.padding = "6px 11px";
+      btn.style.borderRadius = "9px";
+      btn.style.fontSize = "12px";
+      btn.style.fontWeight = "700";
+      btn.style.color = "#fca5a5";
+      btn.style.background = "rgba(127,29,29,0.75)";
+      btn.style.border = "1px solid rgba(248,113,113,0.45)";
+      btn.style.cursor = "pointer";
+      btn.style.whiteSpace = "nowrap";
+      btn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        try {
+          window.google?.accounts?.id?.disableAutoSelect?.();
+          window.google?.accounts?.id?.revoke?.(signedUser.email, () => {});
+        } catch (_) {}
+        for (const k of ["ib_google_user", "ib_user_profile", "google_user", "ib_auth_user", "user_profile", "logged_in_user", "gis_credential"]) {
           try {
-            window.google?.accounts?.id?.disableAutoSelect?.();
-            window.google?.accounts?.id?.revoke?.(currentUser.email, () => {});
+            localStorage.removeItem(k);
+            sessionStorage.removeItem(k);
           } catch (_) {}
-          for (const k of ["ib_google_user", "ib_user_profile", "google_user", "ib_auth_user", "user_profile", "logged_in_user", "gis_credential"]) {
-            try {
-              localStorage.removeItem(k);
-              sessionStorage.removeItem(k);
-            } catch (_) {}
-          }
-          window.location.reload();
-        };
-      }
-    } else {
-      bar.innerHTML = `
-        <button
-          type="button"
-          id="ib-user-signin-btn"
-          style="padding:7px 12px;border-radius:10px;font-size:12px;font-weight:700;color:#ffffff;background:#2563eb;border:1px solid rgba(147,197,253,0.45);cursor:pointer;white-space:nowrap;"
-        >
-          Sign in with Google
-        </button>
-      `;
-      const btn = bar.querySelector("#ib-user-signin-btn");
-      if (btn) {
-        btn.onclick = () => {
-          try {
-            window.google?.accounts?.id?.prompt?.();
-          } catch (_) {}
-          const gsiTrigger = document.querySelector("[id^='gsi_'] [role='button']");
-          if (gsiTrigger && typeof gsiTrigger.click === "function") gsiTrigger.click();
-        };
-      }
+        }
+        window.location.reload();
+      };
+      headerProfileBtn.insertAdjacentElement("afterend", btn);
     }
   } catch (_) {}
 }
 
 export default function App() {
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("admin") !== "true") {
-      runUserPageAuthOnly();
-    }
-  }, []);
+  
   const isAdmin = React.useMemo(() => {
     try {
       return new URLSearchParams(window.location.search).get("admin") === "true";
