@@ -1921,106 +1921,117 @@ function suppressDisabledPopupWhenRealPayOn(isRealPayOn) {
 }
 
 
+
+
+
 function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
   try {
-    const adminParam = new URLSearchParams(window.location.search).get("admin") === "true";
-    const activeAdmin = Boolean(isAdmin || adminParam);
-
-    if (!activeAdmin) {
-      const styleTag = document.getElementById("ib-admin-strict-style");
-      if (styleTag) styleTag.remove();
+    const isAdminNow = Boolean(isAdmin) || new URLSearchParams(window.location.search).get("admin") === "true";
+    if (!isAdminNow) {
+      const s = document.getElementById("ib-admin-hard-lock-css");
+      if (s) s.remove();
       return;
     }
 
-    const lockedValues = {
+    const LOCKED_DATA = {
       name: "Mohammed Shakil",
       email: "mohammedshakil8584@gmail.com",
       phone: "7904814871"
     };
 
     try {
-      localStorage.setItem("ib_profile_admin_mohammed_shakil", JSON.stringify(lockedValues));
+      localStorage.setItem("ib_profile_admin_mohammed_shakil", JSON.stringify(LOCKED_DATA));
     } catch (_) {}
 
-    if (!document.getElementById("ib-admin-strict-style")) {
-      const st = document.createElement("style");
-      st.id = "ib-admin-strict-style";
-      st.textContent = `
-        [data-ib-admin-locked="true"] {
+    if (!document.getElementById("ib-admin-hard-lock-css")) {
+      const style = document.createElement("style");
+      style.id = "ib-admin-hard-lock-css";
+      style.textContent = `
+        input[data-ib-locked="1"],
+        textarea[data-ib-locked="1"] {
           background-color: #3f3f46 !important;
-          color: #d4d4d8 !important;
-          border-color: rgba(255, 255, 255, 0.14) !important;
+          color: #e4e4e7 !important;
+          border-color: rgba(255, 255, 255, 0.16) !important;
           cursor: not-allowed !important;
-          opacity: 0.9 !important;
+          caret-color: transparent !important;
+          opacity: 0.92 !important;
         }
-        [data-ib-admin-hidden-btn="true"] {
+        button[data-ib-admin-rm="1"],
+        a[data-ib-admin-rm="1"] {
           display: none !important;
           visibility: hidden !important;
           pointer-events: none !important;
         }
       `;
-      document.head.appendChild(st);
+      document.head.appendChild(style);
     }
 
-    const setNativeVal = (el, val) => {
+    const forceValue = (el, val) => {
       try {
-        const proto = el.tagName === "TEXTAREA" ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
-        const desc = Object.getOwnPropertyDescriptor(proto, "value");
-        if (desc && desc.set) desc.set.call(el, val);
+        const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+        const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+        if (setter) setter.call(el, val);
         else el.value = val;
         el.dispatchEvent(new Event("input", { bubbles: true }));
         el.dispatchEvent(new Event("change", { bubbles: true }));
       } catch (_) {}
     };
 
-    // Lock Full Name, Email Address, and Mobile Number inputs in admin panel as non-editable grey fields
-    for (const inp of Array.from(document.querySelectorAll("input, textarea"))) {
-      if (!inp) continue;
-      const typeAttr = (inp.getAttribute("type") || "").toLowerCase();
-      const ph = (inp.getAttribute("placeholder") || "").toLowerCase();
-      const lbl = ((inp.labels && inp.labels[0] && inp.labels[0].innerText) || "").toLowerCase();
-      const parentTxt = ((inp.parentElement && inp.parentElement.innerText) || "").toLowerCase();
-      const blob = `${typeAttr} ${ph} ${lbl} ${parentTxt}`;
+    const allInputs = Array.from(document.querySelectorAll("input, textarea"));
+    for (const el of allInputs) {
+      const type = (el.getAttribute("type") || "").toLowerCase();
+      const ph = (el.getAttribute("placeholder") || "").toLowerCase();
+      const lbl = (el.labels?.[0]?.innerText || "").toLowerCase();
+      const boxText = (el.parentElement?.innerText || "").toLowerCase();
+      const info = `${type} ${ph} ${lbl} ${boxText}`;
 
-      if (/upi|search|city|movie|cinema/i.test(blob) && !/email|gmail|mohammedshakil8584@gmail.com/i.test(blob)) {
+      if (/upi|search|city|movie|cinema/i.test(info) && !/email|gmail|mohammedshakil8584@gmail.com/i.test(info)) {
         continue;
       }
 
-      let kind = null;
-      if (typeAttr === "email" || /email|mail|@gmail|mohammedshakil8584@gmail.com/i.test(blob)) {
-        kind = "email";
-      } else if (typeAttr === "tel" || /mobile|phone|ph.?no|number|7904814871/i.test(blob)) {
-        kind = "phone";
-      } else if (/full name|your name|enter your name|name|mohammed shakil/i.test(blob)) {
-        kind = "name";
+      let fieldType = null;
+      if (type === "email" || /email|mail|@gmail|mohammedshakil8584@gmail.com/i.test(info)) {
+        fieldType = "email";
+      } else if (type === "tel" || /mobile|phone|ph.?no|number|7904814871/i.test(info)) {
+        fieldType = "phone";
+      } else if (/full name|your name|enter your name|name|mohammed shakil/i.test(info)) {
+        fieldType = "name";
       }
 
-      if (kind) {
-        const desired = lockedValues[kind];
-        inp.setAttribute("data-ib-admin-locked", "true");
-        inp.setAttribute("data-ib-locked-val", desired);
-        inp.setAttribute("readonly", "true");
-        inp.setAttribute("aria-readonly", "true");
-        if (inp.value !== desired) {
-          setNativeVal(inp, desired);
+      if (fieldType) {
+        const fixedVal = LOCKED_DATA[fieldType];
+        el.setAttribute("data-ib-locked", "1");
+        el.setAttribute("data-ib-val", fixedVal);
+        el.setAttribute("readonly", "true");
+        el.setAttribute("aria-readonly", "true");
+        el.setAttribute("autocomplete", "off");
+        el.tabIndex = -1;
+        if (el.value !== fixedVal) {
+          forceValue(el, fixedVal);
         }
       }
     }
 
-    // Hide Save Profile button and adjacent exit/sign-out button in admin drawer
+    // Remove Save Profile button and adjacent exit/sign-out icon button inside admin view
     for (const btn of Array.from(document.querySelectorAll("button"))) {
-      if (!btn) continue;
       const txt = (btn.innerText || btn.textContent || "").trim().toLowerCase();
-      const meta = ((btn.getAttribute("title") || "") + " " + (btn.getAttribute("aria-label") || "")).toLowerCase();
-      if (txt.includes("save profile") || txt.includes("save changes") || txt.includes("sign out") || meta.includes("sign out") || meta.includes("logout") || meta.includes("exit")) {
-        btn.setAttribute("data-ib-admin-hidden-btn", "true");
-        const row = btn.parentElement;
-        if (row) {
-          for (const sib of Array.from(row.querySelectorAll("button"))) {
-            if (sib !== btn) {
-              const sibTxt = (sib.innerText || sib.textContent || "").trim();
-              if (!sibTxt || sibTxt.length <= 3) {
-                sib.setAttribute("data-ib-admin-hidden-btn", "true");
+      const titleAria = ((btn.getAttribute("title") || "") + " " + (btn.getAttribute("aria-label") || "")).toLowerCase();
+      if (
+        txt.includes("save profile") ||
+        txt.includes("save changes") ||
+        txt.includes("sign out") ||
+        titleAria.includes("sign out") ||
+        titleAria.includes("logout") ||
+        titleAria.includes("exit")
+      ) {
+        btn.setAttribute("data-ib-admin-rm", "1");
+        const parent = btn.parentElement;
+        if (parent) {
+          for (const childBtn of Array.from(parent.querySelectorAll("button"))) {
+            if (childBtn !== btn) {
+              const cTxt = (childBtn.innerText || childBtn.textContent || "").trim();
+              if (!cTxt || cTxt.length <= 3) {
+                childBtn.setAttribute("data-ib-admin-rm", "1");
               }
             }
           }
@@ -2028,44 +2039,38 @@ function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
       }
     }
 
-    if (!window.__IB_ADMIN_FIELD_GUARD_BOUND__) {
-      window.__IB_ADMIN_FIELD_GUARD_BOUND__ = true;
+    if (!window.__IB_HARD_LOCK_LISTENERS__) {
+      window.__IB_HARD_LOCK_LISTENERS__ = true;
 
-      const blockLockedEdit = (e) => {
+      const interceptEdit = (e) => {
         if (new URLSearchParams(window.location.search).get("admin") !== "true") return;
-        const target = e.target && e.target.closest ? e.target.closest("[data-ib-admin-locked='true']") : null;
-        if (target) {
-          const v = target.getAttribute("data-ib-locked-val");
-          if (v && target.value !== v) setNativeVal(target, v);
+        const lockedEl = e.target?.closest ? e.target.closest("[data-ib-locked='1']") : null;
+        if (lockedEl) {
+          const expected = lockedEl.getAttribute("data-ib-val");
+          if (expected && lockedEl.value !== expected) forceValue(lockedEl, expected);
           e.preventDefault();
           e.stopPropagation();
           if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
         }
       };
 
-      document.addEventListener("pointerdown", blockLockedEdit, true);
-      document.addEventListener("mousedown", blockLockedEdit, true);
-      document.addEventListener("focusin", blockLockedEdit, true);
-      document.addEventListener("keydown", (e) => {
+      ["pointerdown", "mousedown", "click", "focus", "focusin", "beforeinput", "keydown"].forEach((evtName) => {
+        document.addEventListener(evtName, interceptEdit, true);
+      });
+
+      const observer = new MutationObserver(() => {
         if (new URLSearchParams(window.location.search).get("admin") !== "true") return;
-        const active = document.activeElement;
-        if (active && active.getAttribute("data-ib-admin-locked") === "true") {
-          const v = active.getAttribute("data-ib-locked-val");
-          if (v && active.value !== v) setNativeVal(active, v);
-          e.preventDefault();
-          e.stopPropagation();
-        }
-      }, true);
+        enforceAdminLockedFieldsAndRedCircle(true);
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
 
       setInterval(() => {
         if (new URLSearchParams(window.location.search).get("admin") !== "true") return;
-        for (const inp of Array.from(document.querySelectorAll("[data-ib-admin-locked='true']"))) {
-          const v = inp.getAttribute("data-ib-locked-val");
-          if (v && inp.value !== v) {
-            setNativeVal(inp, v);
-          }
+        for (const el of Array.from(document.querySelectorAll("[data-ib-locked='1']"))) {
+          const expected = el.getAttribute("data-ib-val");
+          if (expected && el.value !== expected) forceValue(el, expected);
         }
-      }, 250);
+      }, 200);
     }
   } catch (_) {}
 }
