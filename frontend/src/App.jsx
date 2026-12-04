@@ -511,7 +511,7 @@ function BaseApp() {
         className="fixed bottom-4 right-4 z-40 px-3.5 py-2 rounded-full bg-neutral-900/95 hover:bg-neutral-800 border border-emerald-500/30 text-xs text-emerald-300 font-medium shadow-lg flex items-center gap-2 transition"
       >
         <span className="w-2 h-2 rounded-full bg-emerald-400" />
-        <span>SRE Health: Active • Pay {ibRealPaymentEnabled ? "ON" : "OFF"}</span>
+        <span>"ON" : "OFF"}</span>
       </button>
 
       {ibSreDrawerOpen && (
@@ -1621,12 +1621,8 @@ function extractSelectedShowContext(triggerBtn) {
     !s ||
     s.length < 2 ||
     s.length > 85 ||
-    /instantbook-show|instantshow|\bclosed\b|\bopen\b|all eyes this way|select seats|payment mode|total payable|my confirmed tickets|confirmed tickets|admin live feed|sre health/i.test(s);
-
-  try {
-    const scope =
-      (triggerBtn && triggerBtn.closest && triggerBtn.closest("[role='dialog'], .modal, [class*='booking'], [class*='checkout'], section, article")) ||
-      document.querySelector("[role='dialog'], .modal") ||
+        /instantbook-show|instantshow|\bclosed\b|\bopen\b|all eyes this way|select seats|payment mode|total payable|my confirmed tickets|confirmed tickets|admin live feed/i.test(s) ||
+        document.querySelector("[role='dialog'], .modal, [class*='booking'], [class*='checkout'], section, article") ||
       document.body;
 
     const headingNodes = Array.from(document.querySelectorAll("h1, h2, h3, h4, [data-testid='movie-title']"));
@@ -1681,6 +1677,7 @@ function extractSelectedShowContext(triggerBtn) {
     if (timeMatch) showtimeText = "Today - " + timeMatch[0].toUpperCase();
     const theatreMatch = allText.match(/(?:PVR|INOX|Cinepolis|AGS|Rohini|KG|Brookefields|Prozone|Orion)[^\n]{0,45}/i);
     if (theatreMatch) theatreText = theatreMatch[0].trim();
+    try {
     const payBtnMatch = allText.match(/pay\s+(₹\s?\d+)/i);
     const totalMatch = allText.match(/total\s+payable\s*(₹\s?\d+)/i);
     amountText = (payBtnMatch && payBtnMatch[1]) || (totalMatch && totalMatch[1]) || "₹240";
@@ -2061,6 +2058,7 @@ function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
       const observer = new MutationObserver(() => {
         if (new URLSearchParams(window.location.search).get("admin") !== "true") return;
         enforceAdminLockedFieldsAndRedCircle(true);
+        removeSreHealthBadgeEverywhere();
         mountPaymentToggleInsideAdminSreBar(true);
       });
       observer.observe(document.body, { childList: true, subtree: true });
@@ -2165,6 +2163,35 @@ function mountPaymentToggleInsideAdminSreBar(isAdmin) {
   } catch (_) {}
 }
 
+
+function removeSreHealthBadgeEverywhere() {
+  try {
+    if (!document.getElementById("ib-hide-sre-health-css")) {
+      const st = document.createElement("style");
+      st.id = "ib-hide-sre-health-css";
+      st.textContent = `
+        [data-ib-sre-hidden="1"] {
+          display: none !important;
+          visibility: hidden !important;
+          pointer-events: none !important;
+        }
+      `;
+      document.head.appendChild(st);
+    }
+
+    for (const el of Array.from(document.querySelectorAll("div, button, span, aside, section"))) {
+      if (!el || el === document.body || el.id === "root") continue;
+      const txt = (el.innerText || el.textContent || "").trim();
+      if (/sre\s+health/i.test(txt) && txt.length < 90) {
+        const pill = el.closest("div[class*='fixed'], button[class*='fixed']") || el;
+        if (pill && pill !== document.body && pill.id !== "root") {
+          pill.setAttribute("data-ib-sre-hidden", "1");
+        }
+      }
+    }
+  } catch (_) {}
+}
+
 export default function App() {
   const isAdmin = React.useMemo(() => {
     try {
@@ -2201,6 +2228,7 @@ export default function App() {
     injectRecentFeedIntoExistingGrid(allBookings);
       syncNativeProfileAndDrawerState(isAdmin, currentUser);
       enforceAdminLockedFieldsAndRedCircle(isAdmin);
+    removeSreHealthBadgeEverywhere();
     mountPaymentToggleInsideAdminSreBar(isAdmin);
       sanitizeUserPaymentDisabledNotice(isAdmin);
       suppressDisabledPopupWhenRealPayOn(Boolean(window.__IB_REAL_PAYMENT_ENABLED__));
@@ -2296,7 +2324,7 @@ export default function App() {
       const label = (btn.innerText || btn.textContent || "").trim().toLowerCase();
       if (
         label.includes("turn payment") ||
-        label.includes("sre health") ||
+        label.includes("") ||
         label.includes("sign in") ||
         label.includes("sign out") ||
         label.includes("continue with") ||
