@@ -505,14 +505,7 @@ function BaseApp() {
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={() => setIbSreDrawerOpen((v) => !v)}
-        className="fixed bottom-4 right-4 z-40 px-3.5 py-2 rounded-full bg-neutral-900/95 hover:bg-neutral-800 border border-emerald-500/30 text-xs text-emerald-300 font-medium shadow-lg flex items-center gap-2 transition"
-      >
-        <span className="w-2 h-2 rounded-full bg-emerald-400" />
-        <span>"ON" : "OFF"}</span>
-      </button>
+      
 
       {ibSreDrawerOpen && (
         <div className="fixed bottom-16 right-4 z-50 w-80 max-w-[92vw] rounded-2xl bg-neutral-950/95 border border-white/15 p-4 text-xs text-neutral-200 shadow-2xl ib-modal-enter">
@@ -2182,7 +2175,7 @@ function removeSreHealthBadgeEverywhere() {
     for (const el of Array.from(document.querySelectorAll("div, button, span, aside, section"))) {
       if (!el || el === document.body || el.id === "root") continue;
       const txt = (el.innerText || el.textContent || "").trim();
-      if (/sre\s+health/i.test(txt) && txt.length < 90) {
+      if ((/sre\s+health/i.test(txt) || /"ON"\s*:\s*"OFF"/.test(txt)) && txt.length < 90) {
         const pill = el.closest("div[class*='fixed'], button[class*='fixed']") || el;
         if (pill && pill !== document.body && pill.id !== "root") {
           pill.setAttribute("data-ib-sre-hidden", "1");
