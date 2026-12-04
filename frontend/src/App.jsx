@@ -1794,7 +1794,7 @@ function syncNativeProfileAndDrawerState(isAdmin, currentUser) {
         btn.removeAttribute("data-ib-user-pill");
         if (btn.getAttribute("data-ib-guest-pill") !== "true") {
           btn.setAttribute("data-ib-guest-pill", "true");
-          btn.innerHTML = '<span style="display:inline-flex;align-items:center;gap:6px;"><span style="width:22px;height:22px;border-radius:9999px;background:#3f3f46;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;">U</span><span>Log in</span></span>';
+          btn.innerHTML = '<span>Log in</span>';
         }
       } else if (!isAdmin && currentUser) {
         btn.removeAttribute("data-ib-guest-pill");
@@ -2363,9 +2363,7 @@ function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
     for (const h of Array.from(document.querySelectorAll("h1, h2, h3, h4, p, span, div"))) {
       if (!h || h.children.length > 0) continue;
       const t = (h.textContent || "").trim();
-      if (t === "Guest Movie Buff") {
-        h.textContent = "Mohammed Shakil";
-      } else if (/save your details for 1-click checkout/i.test(t)) {
+      if (t === "Guest Movie Buff" && isAdmin) { h.textContent = "Mohammed Shakil"; } else if (/save your details for 1-click checkout/i.test(t)) {
         h.setAttribute("data-ib-admin-kill-btn", "1");
       }
     }
