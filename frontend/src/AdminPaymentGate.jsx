@@ -1,6 +1,12 @@
 ﻿import React from "react";
 import QRCode from "qrcode";
 
+const LOCKED_ADMIN = {
+  name: "Mohammed Shakil",
+  email: "mohammedshakil8584@gmail.com",
+  phone: "7904814871"
+};
+
 function parseAmountNumber(rawAmount) {
   const digits = String(rawAmount || "240").replace(/[^\d.]/g, "");
   const num = parseFloat(digits);
@@ -10,7 +16,7 @@ function parseAmountNumber(rawAmount) {
 
 function buildUpiIntentUrl({ upiId, amount, note, txnId }) {
   const params = new URLSearchParams({
-    pa: (upiId || "instantshow@okaxis").trim(),
+    pa: (upiId || "mohammedshakil8584@okhdfcbank").trim(),
     pn: "InstantShow",
     am: parseAmountNumber(amount),
     cu: "INR",
@@ -47,13 +53,19 @@ export default function AdminPaymentGate({
   ticketPass,
   onCloseTicket,
   breakerWaitSeconds,
-  onBreakerRecovered
+  onBreakerRecovered,
+  currentUser,
+  onLoginUser,
+  onLogoutUser,
+  showLoginModal,
+  onOpenLoginModal,
+  onCloseLoginModal
 }) {
   const defaultUpi =
     (typeof import.meta !== "undefined" &&
       import.meta.env &&
       import.meta.env.VITE_ADMIN_UPI_ID) ||
-    "instantshow@okaxis";
+    "mohammedshakil8584@okhdfcbank";
 
   const razorpayKeyId =
     (typeof import.meta !== "undefined" &&
@@ -67,6 +79,22 @@ export default function AdminPaymentGate({
       import.meta.env.VITE_TICKET_DISPATCH_API_URL) ||
     "";
 
+  const isAdmin = React.useMemo(() => {
+    try {
+      return new URLSearchParams(window.location.search).get("admin") === "true";
+    } catch (_) {
+      return false;
+    }
+  }, []);
+
+  const userStorageKey = React.useMemo(() => {
+    if (isAdmin) return "ib_profile_admin_mohammed_shakil";
+    const id =
+      (currentUser && (currentUser.email || currentUser.phone || currentUser.name)) ||
+      "guest_default";
+    return "ib_profile_user_" + encodeURIComponent(String(id).trim().toLowerCase());
+  }, [isAdmin, currentUser]);
+
   const [merchantUpi, setMerchantUpi] = React.useState(() => {
     try {
       return localStorage.getItem("ib_merchant_upi_id") || defaultUpi;
@@ -75,25 +103,49 @@ export default function AdminPaymentGate({
     }
   });
 
-  const [adminContactEmail, setAdminContactEmail] = React.useState(() => {
-    try {
-      return localStorage.getItem("ib_admin_contact_email") || "";
-    } catch (_) {
-      return "";
-    }
-  });
+  const [customerName, setCustomerName] = React.useState(
+    isAdmin ? LOCKED_ADMIN.name : (currentUser && currentUser.name) || ""
+  );
+  const [customerEmail, setCustomerEmail] = React.useState(
+    isAdmin ? LOCKED_ADMIN.email : (currentUser && currentUser.email) || ""
+  );
+  const [customerPhone, setCustomerPhone] = React.useState(
+    isAdmin ? LOCKED_ADMIN.phone : (currentUser && currentUser.phone) || ""
+  );
 
-  const [adminContactPhone, setAdminContactPhone] = React.useState(() => {
-    try {
-      return localStorage.getItem("ib_admin_contact_phone") || "";
-    } catch (_) {
-      return "";
+  React.useEffect(() => {
+    if (isAdmin) {
+      setCustomerName(LOCKED_ADMIN.name);
+      setCustomerEmail(LOCKED_ADMIN.email);
+      setCustomerPhone(LOCKED_ADMIN.phone);
+      return;
     }
-  });
+    try {
+      const saved = JSON.parse(localStorage.getItem(userStorageKey) || "null");
+      setCustomerName((currentUser && currentUser.name) || (saved && saved.name) || "");
+      setCustomerEmail((currentUser && currentUser.email) || (saved && saved.email) || "");
+      setCustomerPhone((currentUser && currentUser.phone) || (saved && saved.phone) || "");
+    } catch (_) {}
+  }, [isAdmin, currentUser, userStorageKey]);
+
+  const persistPerUserContact = (nextName, nextEmail, nextPhone) => {
+    if (isAdmin) return;
+    try {
+      localStorage.setItem(
+        userStorageKey,
+        JSON.stringify({ name: nextName, email: nextEmail, phone: nextPhone })
+      );
+    } catch (_) {}
+  };
+
+  // Login modal state (Google / Email / Mobile)
+  const [loginTab, setLoginTab] = React.useState("EMAIL");
+  const [loginName, setLoginName] = React.useState("");
+  const [loginEmail, setLoginEmail] = React.useState("");
+  const [loginPhone, setLoginPhone] = React.useState("");
+  const [loginError, setLoginError] = React.useState("");
 
   const [copiedUpi, setCopiedUpi] = React.useState(false);
-  const [customerEmail, setCustomerEmail] = React.useState("");
-  const [customerPhone, setCustomerPhone] = React.useState("");
   const [method, setMethod] = React.useState("UPI_QR");
   const [upiId, setUpiId] = React.useState("guest@okicici");
   const [cardLast4, setCardLast4] = React.useState("4242");
@@ -104,32 +156,10 @@ export default function AdminPaymentGate({
   const [entryQrUrl, setEntryQrUrl] = React.useState("");
   const [deliveryStatus, setDeliveryStatus] = React.useState("");
 
-  const isAdmin = React.useMemo(() => {
-    try {
-      return new URLSearchParams(window.location.search).get("admin") === "true";
-    } catch (_) {
-      return false;
-    }
-  }, []);
-
   const saveMerchantUpi = (val) => {
     setMerchantUpi(val);
     try {
       localStorage.setItem("ib_merchant_upi_id", val);
-    } catch (_) {}
-  };
-
-  const saveAdminEmail = (val) => {
-    setAdminContactEmail(val);
-    try {
-      localStorage.setItem("ib_admin_contact_email", val);
-    } catch (_) {}
-  };
-
-  const saveAdminPhone = (val) => {
-    setAdminContactPhone(val);
-    try {
-      localStorage.setItem("ib_admin_contact_phone", val);
     } catch (_) {}
   };
 
@@ -196,8 +226,16 @@ export default function AdminPaymentGate({
       "Selected Show";
     const seatsVal = (merged.seats && merged.seats.trim()) || "E3";
     const posterVal = getSelectedMoviePoster(merged.poster);
-    const resolvedEmail = (customerEmail || adminContactEmail || "").trim();
-    const resolvedPhone = (customerPhone || adminContactPhone || "").trim();
+
+    const resolvedName = isAdmin
+      ? LOCKED_ADMIN.name
+      : (customerName || (currentUser && currentUser.name) || "Guest User").trim();
+    const resolvedEmail = isAdmin
+      ? LOCKED_ADMIN.email
+      : (customerEmail || (currentUser && currentUser.email) || "").trim();
+    const resolvedPhone = isAdmin
+      ? LOCKED_ADMIN.phone
+      : (customerPhone || (currentUser && currentUser.phone) || "").trim();
 
     return {
       bookingId: (isZeroMode ? "IS0PAY" : "IS") + Math.floor(1000000 + Math.random() * 9000000),
@@ -209,9 +247,13 @@ export default function AdminPaymentGate({
       showtime: merged.showtime || "Today - 07:15 PM",
       seats: seatsVal,
       ticketCount: seatsVal,
-      amount: paidAmountLabel,
-      email: resolvedEmail || (isAdmin ? "Admin Pass" : "Guest User"),
-      phone: resolvedPhone || (isAdmin ? "Admin Number" : "User Number"),
+      amount: isZeroMode ? "₹0" : paidAmountLabel,
+      userName: resolvedName,
+      email: resolvedEmail || (isAdmin ? LOCKED_ADMIN.email : "Guest User"),
+      phone: resolvedPhone || (isAdmin ? LOCKED_ADMIN.phone : "User Number"),
+      userKey: isAdmin
+        ? LOCKED_ADMIN.email
+        : (resolvedEmail || resolvedPhone || (currentUser && currentUser.key) || "guest").toLowerCase(),
       method: isZeroMode ? (isAdmin ? "Admin Instant Book (₹0)" : "Real Pay OFF (₹0)") : method,
       merchantUpi,
       isAdminPass: isAdmin,
@@ -310,9 +352,9 @@ export default function AdminPaymentGate({
           name: "InstantShow",
           description: `${titleStr} (${bookingId})`,
           prefill: {
-            name: "InstantShow",
-            email: customerEmail.trim(),
-            contact: customerPhone.trim()
+            name: isAdmin ? LOCKED_ADMIN.name : customerName.trim() || "InstantShow User",
+            email: isAdmin ? LOCKED_ADMIN.email : customerEmail.trim(),
+            contact: isAdmin ? LOCKED_ADMIN.phone : customerPhone.trim()
           },
           theme: { color: "#e11d48" },
           handler: () => onDone(true),
@@ -339,9 +381,11 @@ export default function AdminPaymentGate({
       return;
     }
 
-    const emailTrim = customerEmail.trim();
-    const phoneDigits = customerPhone.replace(/\D/g, "");
-    if (!emailTrim || !emailTrim.includes("@")) {
+    const effectiveEmail = isAdmin ? LOCKED_ADMIN.email : customerEmail.trim();
+    const effectivePhone = isAdmin ? LOCKED_ADMIN.phone : customerPhone.trim();
+    const phoneDigits = effectivePhone.replace(/\D/g, "");
+
+    if (!effectiveEmail || !effectiveEmail.includes("@")) {
       setPayError("Please enter a valid Email ID to receive the E-Ticket.");
       return;
     }
@@ -383,6 +427,55 @@ export default function AdminPaymentGate({
     } else {
       setTimeout(() => finalize(true), 650);
     }
+  };
+
+  const handleLoginSubmit = (e) => {
+    e.preventDefault();
+    setLoginError("");
+    if (loginTab === "EMAIL") {
+      if (!loginEmail.trim() || !loginEmail.includes("@")) {
+        setLoginError("Enter a valid Email ID to login.");
+        return;
+      }
+      const cleanEmail = loginEmail.trim().toLowerCase();
+      onLoginUser &&
+        onLoginUser({
+          provider: "Email",
+          name: loginName.trim() || cleanEmail.split("@")[0],
+          email: cleanEmail,
+          phone: loginPhone.trim(),
+          key: cleanEmail
+        });
+      return;
+    }
+    if (loginTab === "MOBILE") {
+      const digits = loginPhone.replace(/\D/g, "");
+      if (digits.length < 10) {
+        setLoginError("Enter a valid 10-digit Mobile Number to login.");
+        return;
+      }
+      onLoginUser &&
+        onLoginUser({
+          provider: "Mobile",
+          name: loginName.trim() || `User ${digits.slice(-4)}`,
+          email: loginEmail.trim().toLowerCase(),
+          phone: digits,
+          key: digits
+        });
+    }
+  };
+
+  const handleGoogleQuickLogin = () => {
+    setLoginError("");
+    const cleanEmail = (loginEmail.trim() || "user.google@gmail.com").toLowerCase();
+    onLoginUser &&
+      onLoginUser({
+        provider: "Google",
+        name: loginName.trim() || "Google User",
+        email: cleanEmail,
+        phone: loginPhone.trim(),
+        key: cleanEmail
+      });
   };
 
   const downloadVisualTicketPng = async (pass) => {
@@ -515,8 +608,164 @@ export default function AdminPaymentGate({
       })
     : "";
 
+  const displayAmount = !enabled ? "₹0" : checkoutSession?.amount || "₹240";
+
   return (
     <>
+      {/* TOP BAR LOGIN / USER BADGE (NO LOGIN WALL FOR ADMIN) */}
+      <div className="fixed top-3 right-4 z-40 flex items-center gap-2">
+        {isAdmin ? (
+          <span className="px-3 py-1 rounded-full bg-rose-600/90 text-white text-[11px] font-bold shadow-lg">
+            Admin: {LOCKED_ADMIN.name} (Locked)
+          </span>
+        ) : currentUser ? (
+          <div className="flex items-center gap-2 rounded-full bg-neutral-950/95 border border-white/20 px-3 py-1 text-[11px] text-white shadow-xl">
+            <span className="font-semibold text-emerald-300 truncate max-w-[150px]">
+              {currentUser.name} ({currentUser.email || currentUser.phone})
+            </span>
+            <button
+              type="button"
+              onClick={onLogoutUser}
+              className="text-rose-400 hover:text-rose-300 font-bold cursor-pointer"
+            >
+              Logout
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={onOpenLoginModal}
+            className="px-3.5 py-1.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-xl cursor-pointer"
+          >
+            Login (Google / Email / Mobile)
+          </button>
+        )}
+      </div>
+
+      {/* USER LOGIN MODAL (GOOGLE / EMAIL / MOBILE) */}
+      {showLoginModal && !isAdmin && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-neutral-950 border border-white/15 p-5 text-neutral-100 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
+              <div>
+                <div className="text-base font-extrabold text-white">InstantShow User Login</div>
+                <div className="text-[11px] text-neutral-400">View your personal bookings & tickets</div>
+              </div>
+              <button
+                type="button"
+                onClick={onCloseLoginModal}
+                className="text-neutral-400 hover:text-white text-sm px-2 py-1 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+              {[
+                { id: "GOOGLE", label: "Google" },
+                { id: "EMAIL", label: "Email ID" },
+                { id: "MOBILE", label: "Mobile No" }
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => {
+                    setLoginTab(t.id);
+                    setLoginError("");
+                  }}
+                  className={
+                    loginTab === t.id
+                      ? "py-2 rounded-xl bg-rose-600 text-white font-bold cursor-pointer"
+                      : "py-2 rounded-xl bg-white/5 hover:bg-white/10 text-neutral-300 cursor-pointer"
+                  }
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            {loginTab === "GOOGLE" ? (
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="text-neutral-300 block mb-1">Google Account Email</label>
+                  <input
+                    type="email"
+                    value={loginEmail}
+                    onChange={(e) => setLoginEmail(e.target.value)}
+                    placeholder="yourname@gmail.com"
+                    className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-neutral-300 block mb-1">Display Name (Optional)</label>
+                  <input
+                    type="text"
+                    value={loginName}
+                    onChange={(e) => setLoginName(e.target.value)}
+                    placeholder="Your Name"
+                    className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
+                  />
+                </div>
+                {loginError && <div className="text-rose-400 text-xs">{loginError}</div>}
+                <button
+                  type="button"
+                  onClick={handleGoogleQuickLogin}
+                  className="w-full py-2.5 rounded-xl bg-white text-slate-950 font-extrabold hover:bg-slate-200 cursor-pointer"
+                >
+                  Continue with Google
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleLoginSubmit} className="space-y-3 text-xs">
+                <div>
+                  <label className="text-neutral-300 block mb-1">Your Name</label>
+                  <input
+                    type="text"
+                    value={loginName}
+                    onChange={(e) => setLoginName(e.target.value)}
+                    placeholder="Enter your name"
+                    className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
+                  />
+                </div>
+                {loginTab === "EMAIL" ? (
+                  <div>
+                    <label className="text-neutral-300 block mb-1">Email ID *</label>
+                    <input
+                      type="email"
+                      required
+                      value={loginEmail}
+                      onChange={(e) => setLoginEmail(e.target.value)}
+                      placeholder="user@example.com"
+                      className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label className="text-neutral-300 block mb-1">Mobile Number *</label>
+                    <input
+                      type="tel"
+                      required
+                      value={loginPhone}
+                      onChange={(e) => setLoginPhone(e.target.value)}
+                      placeholder="9876543210"
+                      className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
+                    />
+                  </div>
+                )}
+                {loginError && <div className="text-rose-400 text-xs">{loginError}</div>}
+                <button
+                  type="submit"
+                  className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer"
+                >
+                  Login to InstantShow
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ADMIN FLOATING PANEL (LOCKED IDENTITY: Mohammed Shakil / mohammedshakil8584@gmail.com / 7904814871) */}
       {isAdmin && (
         <div className="fixed bottom-16 right-4 z-50 flex flex-col gap-2 rounded-2xl bg-neutral-950/95 border border-white/20 p-3 text-xs text-white shadow-2xl w-72 max-w-[92vw]">
           <div className="flex items-center justify-between gap-2">
@@ -542,21 +791,10 @@ export default function AdminPaymentGate({
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5">
-            <input
-              type="email"
-              value={adminContactEmail}
-              onChange={(e) => saveAdminEmail(e.target.value)}
-              placeholder="Email (Auto E-Ticket)"
-              className="w-full rounded-lg bg-neutral-900 border border-white/15 px-2 py-1 text-[11px] text-white outline-none focus:border-emerald-400"
-            />
-            <input
-              type="tel"
-              value={adminContactPhone}
-              onChange={(e) => saveAdminPhone(e.target.value)}
-              placeholder="Mobile (Auto E-Ticket)"
-              className="w-full rounded-lg bg-neutral-900 border border-white/15 px-2 py-1 text-[11px] text-white outline-none focus:border-emerald-400"
-            />
+          <div className="rounded-lg bg-neutral-900/90 border border-white/10 px-2.5 py-1.5 text-[11px] space-y-0.5">
+            <div className="font-bold text-white">{LOCKED_ADMIN.name}</div>
+            <div className="text-neutral-300">{LOCKED_ADMIN.email}</div>
+            <div className="text-emerald-300 font-mono">{LOCKED_ADMIN.phone}</div>
           </div>
 
           <div className="space-y-1">
@@ -565,14 +803,14 @@ export default function AdminPaymentGate({
               type="text"
               value={merchantUpi}
               onChange={(e) => saveMerchantUpi(e.target.value)}
-              placeholder="instantshow@okaxis"
+              placeholder="mohammedshakil8584@okhdfcbank"
               className="w-full rounded-lg bg-neutral-900 border border-white/15 px-2.5 py-1.5 text-[11px] text-white outline-none focus:border-emerald-400"
             />
           </div>
         </div>
       )}
 
-      {/* 20-SECOND CIRCUIT BREAKER OPEN COUNTDOWN DIALOG */}
+      {/* 5-SECOND CIRCUIT BREAKER OPEN COUNTDOWN DIALOG */}
       {breakerWaitSeconds > 0 && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
           <div className="w-full max-w-sm rounded-3xl bg-neutral-950 border border-rose-500/45 p-6 text-center text-neutral-100 shadow-2xl space-y-3.5">
@@ -589,7 +827,7 @@ export default function AdminPaymentGate({
             <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden">
               <div
                 className="h-full bg-rose-500 transition-all duration-500"
-                style={{ width: `${Math.max(5, Math.min(100, ((20 - breakerWaitSeconds) / 20) * 100))}%` }}
+                style={{ width: `${Math.max(5, Math.min(100, ((5 - breakerWaitSeconds) / 5) * 100))}%` }}
               />
             </div>
             <div className="pt-1 flex justify-center">
@@ -609,8 +847,8 @@ export default function AdminPaymentGate({
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
           <div className="w-full max-w-xs rounded-2xl bg-neutral-950 border border-white/15 p-5 text-center text-white shadow-2xl space-y-2">
             <div className="text-sm font-bold text-emerald-400">Processing payment...</div>
-            <div className="text-lg font-extrabold">{enabled ? (checkoutSession?.amount || "₹240") : "₹0"}</div>
-            <div className="text-[11px] text-neutral-400">Confirming booking & dispatching E-Ticket</div>
+            <div className="text-lg font-extrabold">{displayAmount}</div>
+            <div className="text-[11px] text-neutral-400">Locking seats & dispatching E-Ticket</div>
           </div>
         </div>
       )}
@@ -666,32 +904,72 @@ export default function AdminPaymentGate({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
               <div>
+                <label className="text-neutral-300 block mb-1">Full Name</label>
+                <input
+                  type="text"
+                  readOnly={isAdmin}
+                  disabled={isAdmin}
+                  value={isAdmin ? LOCKED_ADMIN.name : customerName}
+                  onChange={(e) => {
+                    if (isAdmin) return;
+                    setCustomerName(e.target.value);
+                    persistPerUserContact(e.target.value, customerEmail, customerPhone);
+                  }}
+                  placeholder="Your Name"
+                  className={
+                    isAdmin
+                      ? "w-full rounded-xl bg-neutral-900/60 border border-white/10 px-3 py-2 text-neutral-300 cursor-not-allowed"
+                      : "w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
+                  }
+                />
+              </div>
+              <div>
                 <label className="text-neutral-300 block mb-1">Email ID (Auto E-Ticket) *</label>
                 <input
                   type="email"
                   required
-                  value={customerEmail}
-                  onChange={(e) => setCustomerEmail(e.target.value)}
+                  readOnly={isAdmin}
+                  disabled={isAdmin}
+                  value={isAdmin ? LOCKED_ADMIN.email : customerEmail}
+                  onChange={(e) => {
+                    if (isAdmin) return;
+                    setCustomerEmail(e.target.value);
+                    persistPerUserContact(customerName, e.target.value, customerPhone);
+                  }}
                   placeholder="guest@example.com"
-                  className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
+                  className={
+                    isAdmin
+                      ? "w-full rounded-xl bg-neutral-900/60 border border-white/10 px-3 py-2 text-neutral-300 cursor-not-allowed"
+                      : "w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
+                  }
                 />
               </div>
-              <div>
+              <div className="sm:col-span-2">
                 <label className="text-neutral-300 block mb-1">Mobile / WhatsApp Number *</label>
                 <input
                   type="tel"
                   required
-                  value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
+                  readOnly={isAdmin}
+                  disabled={isAdmin}
+                  value={isAdmin ? LOCKED_ADMIN.phone : customerPhone}
+                  onChange={(e) => {
+                    if (isAdmin) return;
+                    setCustomerPhone(e.target.value);
+                    persistPerUserContact(customerName, customerEmail, e.target.value);
+                  }}
                   placeholder="9876543210"
-                  className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
+                  className={
+                    isAdmin
+                      ? "w-full rounded-xl bg-neutral-900/60 border border-white/10 px-3 py-2 text-neutral-300 font-mono cursor-not-allowed"
+                      : "w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
+                  }
                 />
               </div>
             </div>
 
             <div className="rounded-2xl bg-white/5 border border-white/10 px-3.5 py-2.5 flex items-center justify-between text-xs">
-              <span className="text-neutral-300 font-medium">Amount to InstantShow</span>
-              <span className="text-base font-extrabold text-emerald-400">{checkoutSession.amount || "₹240"}</span>
+              <span className="text-neutral-300 font-medium">Total Payable to InstantShow</span>
+              <span className="text-base font-extrabold text-emerald-400">{displayAmount}</span>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]">
@@ -744,7 +1022,7 @@ export default function AdminPaymentGate({
                   </div>
                 )}
                 <div className="text-xs font-bold text-slate-900">
-                  Pay ₹{parseAmountNumber(checkoutSession.amount || "₹240")} to InstantShow
+                  Pay ₹{parseAmountNumber(displayAmount)} to InstantShow
                 </div>
                 <a href={activeUpiLink} className="text-[11px] font-semibold underline text-rose-600 hover:text-rose-500">
                   Open UPI App - Pay InstantShow
@@ -819,7 +1097,7 @@ export default function AdminPaymentGate({
                 disabled={processing}
                 className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-xs font-bold text-white cursor-pointer"
               >
-                {processing ? "Processing payment..." : `Pay & Book (${checkoutSession.amount || "₹240"})`}
+                {processing ? "Processing payment..." : `Pay & Book (${displayAmount})`}
               </button>
             </div>
           </form>
@@ -878,7 +1156,7 @@ export default function AdminPaymentGate({
                   <div className="font-bold text-slate-900 mt-0.5">{ticketPass.screen || "AUDI 01"}</div>
                 </div>
                 <div>
-                  <div className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Seats</div>
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Seats (Locked)</div>
                   <div className="font-extrabold text-rose-600 mt-0.5">{ticketPass.seats}</div>
                 </div>
                 <div>

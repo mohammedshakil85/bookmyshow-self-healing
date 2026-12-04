@@ -1467,6 +1467,71 @@ function BaseApp() {
 }
 
 const GATEWAY_ORIGIN = "https://bookmyshow-self-healing.onrender.com";
+const IB_ALL_BOOKINGS_KEY = "ib_all_bookings_v2";
+const IB_LOCKED_SEATS_KEY = "ib_locked_seats_v1";
+const IB_ACTIVE_USER_KEY = "ib_active_user_v1";
+
+function loadAllBookings() {
+  try {
+    const rawList = localStorage.getItem(IB_ALL_BOOKINGS_KEY);
+    const parsed = rawList ? JSON.parse(rawList) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function saveBookingRecord(pass) {
+  if (!pass) return [];
+  const current = loadAllBookings();
+  const next = [pass, ...current.filter((item) => item && item.bookingId !== pass.bookingId)].slice(0, 60);
+  try {
+    localStorage.setItem(IB_ALL_BOOKINGS_KEY, JSON.stringify(next));
+  } catch (_) {}
+  return next;
+}
+
+function loadLockedSeats() {
+  try {
+    const rawMap = localStorage.getItem(IB_LOCKED_SEATS_KEY);
+    const parsed = rawMap ? JSON.parse(rawMap) : {};
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function lockBookedSeatsInStore(title, seatsCsv) {
+  const map = loadLockedSeats();
+  const movieKey = String(title || "show").trim().toLowerCase();
+  const existing = new Set(Array.isArray(map[movieKey]) ? map[movieKey] : []);
+  String(seatsCsv || "")
+    .split(",")
+    .map((s) => s.trim().toUpperCase())
+    .filter(Boolean)
+    .forEach((code) => existing.add(code));
+  map[movieKey] = Array.from(existing);
+  try {
+    localStorage.setItem(IB_LOCKED_SEATS_KEY, JSON.stringify(map));
+  } catch (_) {}
+  return map;
+}
+
+function loadActiveUser() {
+  try {
+    const rawU = localStorage.getItem(IB_ACTIVE_USER_KEY);
+    return rawU ? JSON.parse(rawU) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function saveActiveUser(u) {
+  try {
+    if (u) localStorage.setItem(IB_ACTIVE_USER_KEY, JSON.stringify(u));
+    else localStorage.removeItem(IB_ACTIVE_USER_KEY);
+  } catch (_) {}
+}
 
 async function checkRemotePaymentBreakerOpen() {
   try {
@@ -1521,7 +1586,7 @@ function extractSelectedShowContext(triggerBtn) {
     !s ||
     s.length < 2 ||
     s.length > 85 ||
-    /instantbook-show|instantshow|\bclosed\b|\bopen\b|all eyes this way|select seats|payment mode|total payable|my confirmed tickets|sre health/i.test(s);
+    /instantbook-show|instantshow|\bclosed\b|\bopen\b|all eyes this way|select seats|payment mode|total payable|my confirmed tickets|confirmed tickets|sre health/i.test(s);
 
   try {
     const scope =
@@ -1579,7 +1644,7 @@ function extractSelectedShowContext(triggerBtn) {
     const allText = scope.innerText || bodyText;
     const timeMatch = allText.match(/\b\d{1,2}:\d{2}\s?(?:AM|PM)\b/i);
     if (timeMatch) showtimeText = "Today - " + timeMatch[0].toUpperCase();
-    const theatreMatch = allText.match(/(?:PVR|INOX|Cinepolis|AGS|Rohini|KG|Brookefields|Prozone)[^\n]{0,45}/i);
+    const theatreMatch = allText.match(/(?:PVR|INOX|Cinepolis|AGS|Rohini|KG|Brookefields|Prozone|Orion)[^\n]{0,45}/i);
     if (theatreMatch) theatreText = theatreMatch[0].trim();
     const payBtnMatch = allText.match(/pay\s+(₹\s?\d+)/i);
     const totalMatch = allText.match(/total\s+payable\s*(₹\s?\d+)/i);
@@ -1597,7 +1662,51 @@ function extractSelectedShowContext(triggerBtn) {
   };
 }
 
+function applyLockedSeatVisuals(lockedMap) {
+  try {
+    const allLocked = new Set();
+    Object.values(lockedMap || {}).forEach((arr) => {
+      if (Array.isArray(arr)) arr.forEach((s) => allLocked.add(String(s).toUpperCase()));
+    });
+    if (allLocked.size === 0) return;
+
+    const seatButtons = Array.from(document.querySelectorAll("button"));
+    for (const b of seatButtons) {
+      const txt = (b.innerText || b.textContent || "").trim().toUpperCase();
+      if (/^[A-Z]{1,2}\d{1,2}$/.test(txt) && allLocked.has(txt)) {
+        b.setAttribute("data-locked", "true");
+        b.style.backgroundColor = "#3f3f46";
+        b.style.borderColor = "#71717a";
+        b.style.color = "#d4d4d8";
+        b.style.opacity = "0.75";
+      }
+    }
+  } catch (_) {}
+}
+
+function syncZeroPayLabelOnDom(isRealPayOn) {
+  if (isRealPayOn) return;
+  try {
+    const nodes = Array.from(document.querySelectorAll("span, div, p, strong, button"));
+    for (const el of nodes) {
+      if (!el || el.children.length > 0) continue;
+      const t = (el.innerText || el.textContent || "").trim();
+      if (/^₹\s*\d+$/.test(t) && el.closest && el.closest("[class*='pay'], [class*='total'], [class*='checkout'], [class*='summary']")) {
+        el.textContent = "₹0";
+      }
+    }
+  } catch (_) {}
+}
+
 export default function App() {
+  const isAdmin = React.useMemo(() => {
+    try {
+      return new URLSearchParams(window.location.search).get("admin") === "true";
+    } catch (_) {
+      return false;
+    }
+  }, []);
+
   const [ibRealPaymentEnabled, setIbRealPaymentEnabled] = React.useState(() => {
     try { return localStorage.getItem("ib_real_payment_enabled") === "true"; } catch (_) { return false; }
   });
@@ -1605,6 +1714,10 @@ export default function App() {
   const [ibCheckoutSession, setIbCheckoutSession] = React.useState(null);
   const [ibTicketPass, setIbTicketPass] = React.useState(null);
   const [breakerWaitSeconds, setBreakerWaitSeconds] = React.useState(0);
+  const [allBookings, setAllBookings] = React.useState(() => loadAllBookings());
+  const [lockedSeatsMap, setLockedSeatsMap] = React.useState(() => loadLockedSeats());
+  const [currentUser, setCurrentUser] = React.useState(() => loadActiveUser());
+  const [showLoginModal, setShowLoginModal] = React.useState(false);
 
   const toggleIbRealPayment = () => {
     setIbRealPaymentEnabled((prev) => {
@@ -1613,6 +1726,16 @@ export default function App() {
       return next;
     });
   };
+
+  React.useEffect(() => {
+    applyLockedSeatVisuals(lockedSeatsMap);
+    syncZeroPayLabelOnDom(ibRealPaymentEnabled);
+    const id = setInterval(() => {
+      applyLockedSeatVisuals(lockedSeatsMap);
+      syncZeroPayLabelOnDom(ibRealPaymentEnabled);
+    }, 600);
+    return () => clearInterval(id);
+  }, [lockedSeatsMap, ibRealPaymentEnabled]);
 
   React.useEffect(() => {
     if (breakerWaitSeconds <= 0) return;
@@ -1644,7 +1767,8 @@ export default function App() {
         ...(meta || {}),
         title: (meta && meta.title && !/instantbook-show|closed|open/i.test(meta.title)) ? meta.title : liveCtx.title,
         seats: (meta && meta.seats) || liveCtx.seats,
-        poster: (meta && meta.poster) || liveCtx.poster
+        poster: (meta && meta.poster) || liveCtx.poster,
+        amount: !ibRealPaymentEnabled ? "₹0" : ((meta && meta.amount) || liveCtx.amount || "₹240")
       };
       if (!ibRealPaymentEnabled && window.__IB_RUN_ZERO_PAY__) {
         window.__IB_RUN_ZERO_PAY__(merged);
@@ -1659,12 +1783,76 @@ export default function App() {
 
   React.useEffect(() => {
     const onDocClickCapture = async (e) => {
+      const targetEl = e.target && e.target.closest ? e.target.closest("button,[role='button'],a,div,li,article") : null;
       const btn = e.target && e.target.closest ? e.target.closest("button,[role='button'],a") : null;
+
+      // Prevent re-booking an already locked seat
+      if (btn && btn.getAttribute("data-locked") === "true") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
+        setIbPaymentNotice("This seat is already booked and locked after payment.");
+        return;
+      }
+
+      // Click inside Confirmed Tickets / My Bookings opens the E-Ticket modal
+      if (targetEl) {
+        const sectionHeading = Array.from(document.querySelectorAll("h1,h2,h3,h4,div,span")).find(
+          (el) => el && /(?:my\s+confirmed\s+tickets|confirmed\s+tickets|my\s+bookings)/i.test((el.innerText || "").trim()) && (el.innerText || "").trim().length < 50
+        );
+        const confirmedSection = sectionHeading
+          ? sectionHeading.parentElement
+          : null;
+        if (confirmedSection && confirmedSection.contains(targetEl)) {
+          const cardText = (targetEl.innerText || "").trim();
+          if (cardText && cardText.length < 300 && !/(?:my\s+confirmed\s+tickets|confirmed\s+tickets|my\s+bookings)/i.test(cardText)) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
+
+            const matchedSaved = allBookings.find(
+              (t) => t && cardText.includes(t.title || "") && cardText.includes(t.seats || "")
+            );
+            if (matchedSaved) {
+              setIbTicketPass(matchedSaved);
+              return;
+            }
+
+            const lines = cardText.split("\n").map((l) => l.trim()).filter(Boolean);
+            const firstLine = lines[0] || "Confirmed Ticket";
+            const seatMatch = firstLine.match(/\(([A-Z0-9,\s]+)\)\s*$/);
+            const titleClean = firstLine.replace(/\s*\([^)]+\)\s*$/, "").trim() || firstLine;
+            const amtMatch = cardText.match(/(₹\s?\d+)/);
+            const txnMatch = cardText.match(/(?:UPI|CARD|WALLET|TXN|IS0PAY|IS)[A-Z0-9-]+/i);
+
+            setIbTicketPass({
+              bookingId: (txnMatch && txnMatch[0]) || "ISCONFIRMED",
+              title: titleClean,
+              poster: getSelectedMoviePoster(""),
+              format: "Tamil - 2D - Dolby Atmos",
+              theatre: "PVR Cinemas: Brookefields, Coimbatore",
+              screen: "AUDI 01",
+              showtime: "Today - 07:15 PM",
+              seats: (seatMatch && seatMatch[1]) || "E3",
+              ticketCount: (seatMatch && seatMatch[1]) || "E3",
+              amount: (amtMatch && amtMatch[1]) || "₹0",
+              email: lines[1] || "Guest User",
+              phone: "Confirmed Booking",
+              method: "Confirmed Ticket",
+              paidAt: new Date().toLocaleString()
+            });
+            return;
+          }
+        }
+      }
+
       if (!btn) return;
       const label = (btn.innerText || btn.textContent || "").trim().toLowerCase();
       if (
         label.includes("turn payment") ||
         label.includes("sre health") ||
+        label.includes("login") ||
+        label.includes("logout") ||
         label === "ok" ||
         label === "cancel" ||
         label === "done" ||
@@ -1689,6 +1877,16 @@ export default function App() {
       if (!isPaymentTrigger) return;
 
       const ctx = extractSelectedShowContext(btn);
+      const movieKey = String(ctx.title || "show").trim().toLowerCase();
+      const movieLocked = lockedSeatsMap[movieKey] || [];
+      const selectedList = String(ctx.seats || "").split(",").map((s) => s.trim().toUpperCase()).filter(Boolean);
+      if (selectedList.some((code) => movieLocked.includes(code))) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
+        setIbPaymentNotice("Selected seat is already booked and locked. Please pick another seat.");
+        return;
+      }
 
       e.preventDefault();
       e.stopPropagation();
@@ -1703,7 +1901,7 @@ export default function App() {
       }
 
       if (!window.__IB_REAL_PAYMENT_ENABLED__) {
-        if (window.__IB_RUN_ZERO_PAY__) window.__IB_RUN_ZERO_PAY__(ctx);
+        if (window.__IB_RUN_ZERO_PAY__) window.__IB_RUN_ZERO_PAY__({ ...ctx, amount: "₹0" });
         return;
       }
 
@@ -1712,11 +1910,109 @@ export default function App() {
 
     document.addEventListener("click", onDocClickCapture, true);
     return () => document.removeEventListener("click", onDocClickCapture, true);
-  }, []);
+  }, [allBookings, lockedSeatsMap]);
+
+  const visibleUserBookings = React.useMemo(() => {
+    if (!currentUser) return [];
+    const uKey = String(currentUser.key || currentUser.email || currentUser.phone || "").toLowerCase();
+    return allBookings.filter(
+      (b) =>
+        b &&
+        (String(b.userKey || "").toLowerCase() === uKey ||
+          (currentUser.email && String(b.email || "").toLowerCase() === String(currentUser.email).toLowerCase()) ||
+          (currentUser.phone && String(b.phone || "").replace(/D/g, "") === String(currentUser.phone).replace(/D/g, "")))
+    );
+  }, [allBookings, currentUser]);
 
   return (
     <>
       <BaseApp />
+
+      {/* CONFIRMED TICKETS ABOVE MOVIES & MY BOOKINGS (WORKS FOR BOTH REAL PAY ON & OFF) */}
+      {(allBookings.length > 0 || (currentUser && visibleUserBookings.length > 0)) && (
+        <div className="fixed bottom-4 left-4 z-40 w-80 max-w-[92vw] rounded-2xl bg-neutral-950/95 border border-emerald-500/35 p-3 text-xs text-white shadow-2xl space-y-2.5">
+          {/* ADMIN LIVE FEED: ALL RECENT BOOKINGS (REAL PAY ON & OFF) */}
+          {isAdmin && allBookings.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-emerald-300">
+                  CONFIRMED TICKETS • Admin Live Feed ({allBookings.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIbTicketPass(allBookings[0])}
+                  className="px-2 py-0.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-[10px] font-bold text-white cursor-pointer"
+                >
+                  Open Pass
+                </button>
+              </div>
+              <div className="max-h-28 overflow-y-auto space-y-1.5">
+                {allBookings.slice(0, 4).map((t) => (
+                  <button
+                    key={t.bookingId}
+                    type="button"
+                    onClick={() => setIbTicketPass(t)}
+                    className="w-full text-left rounded-xl bg-white/5 hover:bg-white/10 px-2.5 py-1.5 flex items-center justify-between gap-2 transition cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-bold text-white truncate">
+                        {t.title} ({t.seats})
+                      </div>
+                      <div className="text-[10px] text-neutral-400 truncate">
+                        {t.theatre} • {t.email}
+                      </div>
+                    </div>
+                    <span className="shrink-0 font-extrabold text-emerald-400">{t.amount}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* USER MY BOOKINGS (REAL PAY ON & OFF) */}
+          {currentUser && (
+            <div className="space-y-1.5 border-t border-white/10 pt-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-sky-300 truncate">
+                  My Bookings ({visibleUserBookings.length})
+                </span>
+                {visibleUserBookings.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setIbTicketPass(visibleUserBookings[0])}
+                    className="text-[10px] font-bold text-rose-400 hover:text-rose-300 cursor-pointer"
+                  >
+                    View Ticket
+                  </button>
+                )}
+              </div>
+              {visibleUserBookings.length === 0 ? (
+                <div className="text-[11px] text-neutral-400">No bookings yet for {currentUser.name}.</div>
+              ) : (
+                <div className="max-h-24 overflow-y-auto space-y-1">
+                  {visibleUserBookings.slice(0, 3).map((t) => (
+                    <button
+                      key={t.bookingId}
+                      type="button"
+                      onClick={() => setIbTicketPass(t)}
+                      className="w-full text-left rounded-xl bg-sky-500/10 hover:bg-sky-500/20 px-2.5 py-1.5 flex items-center justify-between gap-2 cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold text-white truncate">
+                          {t.title} ({t.seats})
+                        </div>
+                        <div className="text-[10px] text-neutral-300 truncate">{t.theatre}</div>
+                      </div>
+                      <span className="shrink-0 font-extrabold text-emerald-400">{t.amount}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       <AdminPaymentGate
         enabled={ibRealPaymentEnabled}
         onToggle={toggleIbRealPayment}
@@ -1725,6 +2021,10 @@ export default function App() {
         checkoutSession={ibCheckoutSession}
         onCloseCheckout={() => setIbCheckoutSession(null)}
         onPaymentSuccess={(pass) => {
+          const updatedBookings = saveBookingRecord(pass);
+          const updatedLocks = lockBookedSeatsInStore(pass.title, pass.seats);
+          setAllBookings(updatedBookings);
+          setLockedSeatsMap(updatedLocks);
           setIbCheckoutSession(null);
           setIbTicketPass(pass);
         }}
@@ -1732,6 +2032,19 @@ export default function App() {
         onCloseTicket={() => setIbTicketPass(null)}
         breakerWaitSeconds={breakerWaitSeconds}
         onBreakerRecovered={() => setBreakerWaitSeconds(0)}
+        currentUser={currentUser}
+        onLoginUser={(u) => {
+          setCurrentUser(u);
+          saveActiveUser(u);
+          setShowLoginModal(false);
+        }}
+        onLogoutUser={() => {
+          setCurrentUser(null);
+          saveActiveUser(null);
+        }}
+        showLoginModal={showLoginModal}
+        onOpenLoginModal={() => setShowLoginModal(true)}
+        onCloseLoginModal={() => setShowLoginModal(false)}
       />
     </>
   );
