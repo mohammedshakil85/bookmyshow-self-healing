@@ -1916,6 +1916,32 @@ function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
       phone: "7904814871"
     };
 
+    // Strictly in Admin mode (?admin=true): hide "Save Profile" button AND any adjacent exit/sign-out button beside it
+    const allAdminBtns = Array.from(document.querySelectorAll("button"));
+    for (const b of allAdminBtns) {
+      if (!b) continue;
+      const bText = (b.innerText || b.textContent || "").trim().toLowerCase();
+      const bTitle = ((b.getAttribute("title") || "") + " " + (b.getAttribute("aria-label") || "")).toLowerCase();
+      if (bText.includes("save profile") || bText.includes("sign out") || bTitle.includes("sign out") || bTitle.includes("logout") || bTitle.includes("exit")) {
+        b.style.setProperty("display", "none", "important");
+        b.style.setProperty("visibility", "hidden", "important");
+        b.style.setProperty("pointer-events", "none", "important");
+        if (b.parentElement) {
+          Array.from(b.parentElement.querySelectorAll("button")).forEach((sib) => {
+            if (sib !== b) {
+              const sibText = (sib.innerText || sib.textContent || "").trim().toLowerCase();
+              if (!sibText || sibText.length <= 3) {
+                sib.style.setProperty("display", "none", "important");
+                sib.style.setProperty("visibility", "hidden", "important");
+                sib.style.setProperty("pointer-events", "none", "important");
+              }
+            }
+          });
+        }
+      }
+    }
+
+
     try {
       localStorage.setItem("ib_profile_admin_mohammed_shakil", JSON.stringify(lockedValues));
     } catch (_) {}
