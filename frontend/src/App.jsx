@@ -829,7 +829,7 @@ function BaseApp() {
                     <Database className="w-3.5 h-3.5" /> Load 2026 Real Catalog Catalog
                   </button>
                   <button
-                    onClick={() => { if (!ibRealPaymentEnabled) { setIbPaymentNotice("Real payment is currently turned OFF by Admin. Enable 'Payment: ON' in Admin Panel (?admin=true) to allow real user payments."); return; } 
+                    onClick={() => { if (!ibRealPaymentEnabled) { setIbPaymentNotice("Real payment is currently off by the admin.'Payment: ON' in Admin Panel (?admin=true) to allow real user payments."); return; } 
                       togglePaymentChaos();
                       setMenuOpen(false);
                      }}
@@ -1344,7 +1344,7 @@ function BaseApp() {
                       <button
                         type="button"
                         key={m}
-                        onClick={() => { if (!ibRealPaymentEnabled) { setIbPaymentNotice("Real payment is currently turned OFF by Admin. Enable 'Payment: ON' in Admin Panel (?admin=true) to allow real user payments."); return; } setPaymentMethod(m) }}
+                        onClick={() => { if (!ibRealPaymentEnabled) { setIbPaymentNotice("Real payment is currently off by the admin.'Payment: ON' in Admin Panel (?admin=true) to allow real user payments."); return; } setPaymentMethod(m) }}
                         className={`py-2 rounded-xl text-xs font-semibold border ${
                           paymentMethod === m
                             ? "bg-rose-600/20 border-rose-500 text-rose-300"
@@ -2087,6 +2087,25 @@ function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
 
 
 
+
+function sanitizeUserPaymentDisabledNotice(isAdmin) {
+  if (isAdmin) return;
+  try {
+    const nodes = Array.from(document.querySelectorAll("p, div, span"));
+    for (const el of nodes) {
+      if (!el || el.children.length > 0) continue;
+      const raw = (el.textContent || "").trim();
+      if (/real payment is currently/i.test(raw) || /payment: on.*admin panel/i.test(raw)) {
+        if (/real payment is currently/i.test(raw)) {
+          el.textContent = "Real payment is currently off by the admin.";
+        } else {
+          el.remove();
+        }
+      }
+    }
+  } catch (_) {}
+}
+
 export default function App() {
   const isAdmin = React.useMemo(() => {
     try {
@@ -2123,6 +2142,7 @@ export default function App() {
     injectRecentFeedIntoExistingGrid(allBookings);
       syncNativeProfileAndDrawerState(isAdmin, currentUser);
       enforceAdminLockedFieldsAndRedCircle(isAdmin);
+      sanitizeUserPaymentDisabledNotice(isAdmin);
       if (allBookings.length > 0) renderTopTicketBannerAboveMovies(allBookings[0], setIbTicketPass);
     const id = setInterval(() => {
       applyLockedSeatVisuals(lockedSeatsMap);
