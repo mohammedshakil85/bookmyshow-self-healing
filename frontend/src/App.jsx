@@ -1882,6 +1882,7 @@ function setReactInputValue(el, nextVal) {
   } catch (_) {}
 }
 
+
 function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
   try {
     const circleId = "ib-admin-red-circle";
@@ -1919,6 +1920,28 @@ function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
       localStorage.setItem("ib_profile_admin_mohammed_shakil", JSON.stringify(lockedValues));
     } catch (_) {}
 
+    // Replace "Guest Mode Buff" header label with locked Admin identity without any Sign out button
+    const guestHeaders = Array.from(document.querySelectorAll("h1,h2,h3,h4,div,span,p"));
+    for (const h of guestHeaders) {
+      if (!h || h.children.length > 0) continue;
+      const t = (h.innerText || h.textContent || "").trim();
+      if (/^guest\s+mode\s+buff$/i.test(t)) {
+        h.textContent = lockedValues.name;
+      } else if (/^save\s+your\s+details\s+for\s+1-?click\s+checkout$/i.test(t)) {
+        h.textContent = lockedValues.email;
+      }
+    }
+
+    // Hide "Save Profile" and "Sign out" buttons strictly inside Admin mode
+    const allBtns = Array.from(document.querySelectorAll("button"));
+    for (const b of allBtns) {
+      if (!b) continue;
+      const bText = (b.innerText || b.textContent || "").trim();
+      if (/^save\s+profile$/i.test(bText) || /^sign\s+out/i.test(bText) || /^log\s+in$/i.test(bText)) {
+        b.style.display = "none";
+      }
+    }
+
     const classifyProfileField = (el) => {
       if (!el) return null;
       const tag = (el.tagName || "").toLowerCase();
@@ -1931,7 +1954,6 @@ function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
       const nearTxt = ((el.parentElement && el.parentElement.innerText) || "").toLowerCase();
       const combined = `${typeAttr} ${ph} ${val} ${lbl} ${nearTxt}`;
 
-      // Exclude UPI handle box or search box
       if (/upi|search|city|movie|cinema/i.test(combined) && !/email|gmail|mohammedshakil8584@gmail.com/i.test(combined)) {
         return null;
       }
@@ -2031,6 +2053,7 @@ function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
     }
   } catch (_) {}
 }
+
 
 
 export default function App() {
