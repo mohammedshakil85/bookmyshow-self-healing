@@ -2039,7 +2039,7 @@ function deriveNameFromEmailPrefix(emailStr) {
   try {
     const raw = String(emailStr || "").trim().toLowerCase();
     if (!raw || !raw.includes("@")) return "";
-    let prefix = raw.split("@")[0].replace(/d+/g, " ").replace(/[._-]+/g, " ").replace(/[^a-zs]/gi, " ").trim();
+    let prefix = raw.split("@")[0].replace(/\d+/g, " ").replace(/[._-]+/g, " ").replace(/[^a-z\s]/gi, " ").trim();
     if (!prefix) return "";
     if (!prefix.includes(" ") && prefix.length >= 10) {
       const commonSplits = ["mohammed", "muhammad", "mohamed", "shakil", "kumar", "raj", "arun", "vijay", "ajith", "surya", "karthik", "praveen", "santhosh", "deepak", "vignesh", "manoj", "midhun", "mithran", "saran"];
@@ -2055,7 +2055,7 @@ function deriveNameFromEmailPrefix(emailStr) {
       }
     }
     return prefix
-      .split(/s+/)
+      .split(/\s+/)
       .filter(Boolean)
       .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
       .join(" ");
@@ -2658,6 +2658,28 @@ export default function App() {
   const [allBookings, setAllBookings] = React.useState(() => loadAllBookings());
   const [lockedSeatsMap, setLockedSeatsMap] = React.useState(() => loadLockedSeats());
   const [currentUser, setCurrentUser] = React.useState(() => loadActiveUser());
+  React.useEffect(() => {
+    if (isAdmin || window.__IB_SYNC_CURRENT_USER_STATE__) return;
+    window.__IB_SYNC_CURRENT_USER_STATE__ = true;
+    const refreshUser = () => {
+      try {
+        if (new URLSearchParams(window.location.search).get("admin") === "true") return;
+        const nextUser = loadActiveUser();
+        setCurrentUser((prev) => {
+          const pKey = JSON.stringify(prev || null);
+          const nKey = JSON.stringify(nextUser || null);
+          return pKey === nKey ? prev : nextUser;
+        });
+      } catch (_) {}
+    };
+    window.addEventListener("storage", refreshUser);
+    const id = setInterval(refreshUser, 400);
+    return () => {
+      window.removeEventListener("storage", refreshUser);
+      clearInterval(id);
+      window.__IB_SYNC_CURRENT_USER_STATE__ = false;
+    };
+  }, [isAdmin]);
   const [showLoginModal, setShowLoginModal] = React.useState(false);
 
   const toggleIbRealPayment = () => {
