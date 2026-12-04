@@ -2143,6 +2143,7 @@ export default function App() {
       syncNativeProfileAndDrawerState(isAdmin, currentUser);
       enforceAdminLockedFieldsAndRedCircle(isAdmin);
       sanitizeUserPaymentDisabledNotice(isAdmin);
+      sanitizeUserPaymentDisabledNotice(isAdmin);
       if (allBookings.length > 0) renderTopTicketBannerAboveMovies(allBookings[0], setIbTicketPass);
     const id = setInterval(() => {
       applyLockedSeatVisuals(lockedSeatsMap);
