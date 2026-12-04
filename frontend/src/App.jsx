@@ -1466,6 +1466,25 @@ function BaseApp() {
   );
 }
 
+
+function resetAllUserAndTicketStorageOnce() {
+  try {
+    if (localStorage.getItem("ib_clean_user_v4_done") === "1") return;
+    const keysToRemove = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k) continue;
+      if (k !== "ib_real_payment_enabled" && k !== "ib_merchant_upi_id") {
+        keysToRemove.push(k);
+      }
+    }
+    keysToRemove.forEach((k) => localStorage.removeItem(k));
+    sessionStorage.clear();
+    localStorage.setItem("ib_clean_user_v4_done", "1");
+  } catch (_) {}
+}
+resetAllUserAndTicketStorageOnce();
+
 const GATEWAY_ORIGIN = "https://bookmyshow-self-healing.onrender.com";
 const IB_ALL_BOOKINGS_KEY = "ib_all_bookings_v3";
 const IB_LOCKED_SEATS_KEY = "ib_locked_seats_v3";
@@ -1767,6 +1786,80 @@ function renderTopTicketBannerAboveMovies() {
   } catch (_) {}
 }
 
+
+function syncNativeProfileAndDrawerState(isAdmin, currentUser) {
+  try {
+    // 1. Update top-right native profile pill to show "Log in" (New User) when logged out, or real Google/Apple/Mobile user when logged in
+    const headerBtns = Array.from(document.querySelectorAll("header button, nav button, div button"));
+    for (const btn of headerBtns) {
+      if (!btn) continue;
+      const rect = btn.getBoundingClientRect();
+      if (rect.top > 76 || rect.left < window.innerWidth * 0.65) continue;
+      const txt = (btn.innerText || "").trim();
+      if (!txt || /all cities|turn payment|admin:/i.test(txt)) continue;
+
+      if (!isAdmin && !currentUser) {
+        if (!btn.getAttribute("data-ib-guest-pill")) {
+          btn.setAttribute("data-ib-guest-pill", "true");
+          btn.innerHTML = '<span style="display:inline-flex;align-items:center;gap:6px;"><span style="width:22px;height:22px;border-radius:9999px;background:#3f3f46;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;">U</span><span>Log in</span></span>';
+        }
+      } else if (!isAdmin && currentUser) {
+        btn.removeAttribute("data-ib-guest-pill");
+        const initial = String(currentUser.name || "U").trim().charAt(0).toUpperCase() || "U";
+        const shortName = String(currentUser.name || "User").trim().slice(0, 18);
+        if (btn.getAttribute("data-ib-user-pill") !== shortName) {
+          btn.setAttribute("data-ib-user-pill", shortName);
+          btn.innerHTML = '<span style="display:inline-flex;align-items:center;gap:6px;"><span style="width:22px;height:22px;border-radius:9999px;background:#4f46e5;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;">' + escapeHtmlSimple(initial) + '</span><span>' + escapeHtmlSimple(shortName) + '</span></span>';
+        }
+      }
+    }
+
+    // 2. Inside side drawer: if NOT logged in (and not admin), hide Personal Details & Stored Tickets until user logs in
+    const personalHeader = Array.from(document.querySelectorAll("h1,h2,h3,h4,div,span")).find(
+      (el) => el && /personal\s+details/i.test((el.innerText || "").trim()) && (el.innerText || "").trim().length < 45
+    );
+    if (personalHeader) {
+      const drawerPanel = personalHeader.closest("aside, [role='dialog'], div[class*='fixed']");
+      if (drawerPanel) {
+        const existingGate = drawerPanel.querySelector("#ib-drawer-login-prompt");
+        if (!isAdmin && !currentUser) {
+          Array.from(drawerPanel.children).forEach((child, idx) => {
+            if (idx > 0 && child.id !== "ib-drawer-login-prompt") {
+              child.style.display = "none";
+            }
+          });
+          if (!existingGate) {
+            const promptBox = document.createElement("div");
+            promptBox.id = "ib-drawer-login-prompt";
+            promptBox.className = "mt-6 rounded-2xl bg-neutral-900 border border-white/10 p-5 text-center space-y-3";
+            promptBox.innerHTML = `
+              <div class="text-sm font-bold text-white">Welcome to InstantShow</div>
+              <p class="text-xs text-neutral-400">Sign in with Google, Apple, or Mobile Number to view your personal details and tickets.</p>
+              <button type="button" id="ib-drawer-signin-btn" class="w-full py-2.5 rounded-full bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white cursor-pointer">
+                Log in / Sign up
+              </button>
+            `;
+            drawerPanel.appendChild(promptBox);
+            const sBtn = promptBox.querySelector("#ib-drawer-signin-btn");
+            if (sBtn) sBtn.onclick = () => window.__IB_OPEN_LOGIN__ && window.__IB_OPEN_LOGIN__();
+          }
+        } else {
+          if (existingGate) existingGate.remove();
+          Array.from(drawerPanel.children).forEach((child) => {
+            child.style.display = "";
+          });
+          if (!isAdmin && currentUser) {
+            const inputs = Array.from(drawerPanel.querySelectorAll("input"));
+            if (inputs[0] && inputs[0].value !== (currentUser.name || "")) inputs[0].value = currentUser.name || "";
+            if (inputs[1] && inputs[1].value !== (currentUser.email || "")) inputs[1].value = currentUser.email || "";
+            if (inputs[2] && inputs[2].value !== (currentUser.phone || "")) inputs[2].value = currentUser.phone || "";
+          }
+        }
+      }
+    }
+  } catch (_) {}
+}
+
 export default function App() {
   const isAdmin = React.useMemo(() => {
     try {
@@ -1801,6 +1894,7 @@ export default function App() {
     applyLockedSeatVisuals(lockedSeatsMap);
     syncZeroPayLabelOnDom(ibRealPaymentEnabled);
     injectRecentFeedIntoExistingGrid(allBookings);
+      syncNativeProfileAndDrawerState(isAdmin, currentUser);
       if (allBookings.length > 0) renderTopTicketBannerAboveMovies(allBookings[0], setIbTicketPass);
     const id = setInterval(() => {
       applyLockedSeatVisuals(lockedSeatsMap);
@@ -1839,6 +1933,7 @@ export default function App() {
 
   React.useEffect(() => {
     window.__IB_REAL_PAYMENT_ENABLED__ = ibRealPaymentEnabled;
+    window.__IB_OPEN_LOGIN__ = () => setShowLoginModal(true);
     window.__IB_EXTRACT_SHOW__ = extractSelectedShowContext;
     window.__IB_OPEN_CHECKOUT__ = async (meta) => {
       const isOpen = await checkRemotePaymentBreakerOpen();
@@ -1875,6 +1970,16 @@ export default function App() {
 
   React.useEffect(() => {
     const onDocClickCapture = async (e) => {
+
+      const guestPill = e.target && e.target.closest ? e.target.closest("[data-ib-guest-pill='true']") : null;
+      if (guestPill && !isAdmin && !currentUser) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
+        setShowLoginModal(true);
+        return;
+      }
+
       const btn = e.target && e.target.closest ? e.target.closest("button,[role='button'],a") : null;
       if (!btn) return;
 

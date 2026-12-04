@@ -692,27 +692,7 @@ export default function AdminPaymentGate({
 
   return (
     <>
-      {!isAdmin && (
-        <div className="fixed top-3.5 right-4 z-40">
-          {currentUser ? (
-            <button
-              type="button"
-              onClick={onLogoutUser}
-              className="px-3 py-1 rounded-lg bg-neutral-900/90 hover:bg-neutral-800 border border-white/15 text-[11px] font-semibold text-neutral-200 cursor-pointer"
-            >
-              Sign out ({currentUser.name})
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onOpenLoginModal}
-              className="px-3.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white shadow cursor-pointer"
-            >
-              Log in
-            </button>
-          )}
-        </div>
-      )}
+      
 
       {/* CLEAN LOG IN MODAL (GOOGLE, APPLE, OR EMAIL / MOBILE NUMBER) */}
       {showLoginModal && !isAdmin && (
