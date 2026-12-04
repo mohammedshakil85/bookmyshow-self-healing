@@ -1467,11 +1467,27 @@ function BaseApp() {
 }
 
 const GATEWAY_ORIGIN = "https://bookmyshow-self-healing.onrender.com";
-const IB_ALL_BOOKINGS_KEY = "ib_all_bookings_v2";
-const IB_LOCKED_SEATS_KEY = "ib_locked_seats_v1";
+const IB_ALL_BOOKINGS_KEY = "ib_all_bookings_v3";
+const IB_LOCKED_SEATS_KEY = "ib_locked_seats_v3";
 const IB_ACTIVE_USER_KEY = "ib_active_user_v1";
 
+
+function wipeStaleBookingDataOnce() {
+  try {
+    if (localStorage.getItem("ib_fresh_reset_v3_done") === "1") return;
+    ["ib_all_bookings_v1", "ib_all_bookings_v2", "ib_locked_seats_v1", "ib_locked_seats_v2"].forEach((k) => {
+      localStorage.removeItem(k);
+    });
+    localStorage.setItem("ib_all_bookings_v3", "[]");
+    localStorage.setItem("ib_locked_seats_v3", "{}");
+    localStorage.setItem("ib_fresh_reset_v3_done", "1");
+    const banner = document.getElementById("ib-top-eticket-banner");
+    if (banner) banner.remove();
+  } catch (_) {}
+}
+
 function loadAllBookings() {
+  wipeStaleBookingDataOnce();
   try {
     const rawList = localStorage.getItem(IB_ALL_BOOKINGS_KEY);
     const parsed = rawList ? JSON.parse(rawList) : [];
@@ -1729,62 +1745,9 @@ function applyLockedSeatVisuals(lockedMap) {
 
 function syncZeroPayLabelOnDom() {}
 
-function injectRecentFeedIntoExistingGrid(bookings) {
+function injectRecentFeedIntoExistingGrid() {
   try {
-    const feedHeader = Array.from(document.querySelectorAll("h1, h2, h3, h4, div, span")).find(
-      (el) => el && /admin\s+live\s+feed/i.test((el.innerText || "").trim()) && (el.innerText || "").trim().length < 90
-    );
-    if (!feedHeader) return;
-
-    const container = feedHeader.closest("section") || feedHeader.parentElement;
-    if (!container) return;
-
-    let gridEl = null;
-    const candidates = Array.from(container.querySelectorAll("div"));
-    for (const d of candidates) {
-      const cls = d.className || "";
-      if (typeof cls === "string" && (cls.includes("grid") || d.children.length >= 2)) {
-        const style = window.getComputedStyle(d);
-        if (style.display === "grid" || (typeof cls === "string" && cls.includes("grid-cols"))) {
-          gridEl = d;
-          break;
-        }
-      }
-    }
-    if (!gridEl) return;
-
-    Array.from(gridEl.querySelectorAll("[data-ib-recent-feed='true']")).forEach((n) => n.remove());
-
-    const recentSlice = (bookings || []).slice(0, 6);
-    recentSlice.forEach((b) => {
-      const card = document.createElement("div");
-      card.setAttribute("data-ib-recent-feed", "true");
-      card.setAttribute("data-booking-id", b.bookingId || "");
-      card.className =
-        "flex items-center justify-between gap-3 rounded-xl bg-neutral-900/90 hover:bg-neutral-800/90 border border-white/10 px-4 py-3 cursor-pointer transition";
-
-      const left = document.createElement("div");
-      left.className = "min-w-0";
-
-      const titleRow = document.createElement("div");
-      titleRow.className = "text-sm font-bold text-white truncate";
-      titleRow.innerHTML = `${escapeHtmlSimple(b.title || "Selected Show")} <span class="text-rose-400">(${escapeHtmlSimple(b.seats || "E3")})</span>`;
-
-      const subRow = document.createElement("div");
-      subRow.className = "text-xs text-neutral-400 truncate mt-0.5";
-      subRow.textContent = `${b.userName || b.email || "Recent Booking"} • ${b.method || "BOOKING"} (${b.bookingId || "ISLIVE"})`;
-
-      left.appendChild(titleRow);
-      left.appendChild(subRow);
-
-      const amt = document.createElement("span");
-      amt.className = "shrink-0 text-sm font-extrabold text-emerald-400";
-      amt.textContent = b.amount || "₹0";
-
-      card.appendChild(left);
-      card.appendChild(amt);
-      gridEl.prepend(card);
-    });
+    document.querySelectorAll("[data-ib-recent-feed='true']").forEach((n) => n.remove());
   } catch (_) {}
 }
 
@@ -1797,57 +1760,10 @@ function escapeHtmlSimple(str) {
 }
 
 
-function renderTopTicketBannerAboveMovies(latestPass, onOpenPass) {
+function renderTopTicketBannerAboveMovies() {
   try {
     const existing = document.getElementById("ib-top-eticket-banner");
-    if (!latestPass) {
-      if (existing) existing.remove();
-      return;
-    }
-
-    const moviesHeading = Array.from(document.querySelectorAll("h1, h2, h3, div, span")).find(
-      (el) => el && /recommended\s+movies/i.test((el.innerText || "").trim()) && (el.innerText || "").trim().length < 45
-    );
-    const targetSection = moviesHeading ? (moviesHeading.closest("section") || moviesHeading.parentElement) : null;
-    if (!targetSection || !targetSection.parentElement) return;
-
-    if (existing && existing.getAttribute("data-bid") === latestPass.bookingId) return;
     if (existing) existing.remove();
-
-    const banner = document.createElement("div");
-    banner.id = "ib-top-eticket-banner";
-    banner.setAttribute("data-bid", latestPass.bookingId || "");
-    banner.className =
-      "my-4 mx-auto max-w-7xl rounded-2xl bg-emerald-950/75 border border-emerald-500/40 px-5 py-4 flex flex-wrap items-center justify-between gap-4 shadow-lg";
-
-    banner.innerHTML = `
-      <div class="flex items-center gap-3.5 min-w-0">
-        <div class="w-9 h-9 rounded-full border-2 border-emerald-400 text-emerald-400 flex items-center justify-center font-bold text-sm shrink-0">✓</div>
-        <div class="min-w-0">
-          <div class="text-xs font-extrabold tracking-wider uppercase text-emerald-300">
-            INSTANTBOOK-SHOW E-TICKET • ${escapeHtmlSimple(latestPass.title || "Confirmed Show")}
-          </div>
-          <div class="text-xs text-neutral-300 mt-0.5 truncate">
-            Seats: <strong class="text-white">${escapeHtmlSimple(latestPass.seats || "")}</strong> • Paid <strong class="text-emerald-300">${escapeHtmlSimple(latestPass.amount || "₹0")}</strong> • ${escapeHtmlSimple(latestPass.theatre || "Coimbatore")} (Txn: ${escapeHtmlSimple(latestPass.bookingId || "")})
-          </div>
-        </div>
-      </div>
-      <div class="flex items-center gap-2 shrink-0">
-        <button type="button" id="ib-banner-view-btn" class="px-4 py-1.5 rounded-xl bg-emerald-900/90 hover:bg-emerald-800 border border-emerald-500/40 text-xs font-semibold text-emerald-200 cursor-pointer">
-          View E-Ticket
-        </button>
-        <button type="button" id="ib-banner-close-btn" class="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-neutral-200 cursor-pointer">
-          Close
-        </button>
-      </div>
-    `;
-
-    targetSection.parentElement.insertBefore(banner, targetSection);
-
-    const viewBtn = banner.querySelector("#ib-banner-view-btn");
-    const closeBtn = banner.querySelector("#ib-banner-close-btn");
-    if (viewBtn) viewBtn.onclick = () => onOpenPass && onOpenPass(latestPass);
-    if (closeBtn) closeBtn.onclick = () => banner.remove();
   } catch (_) {}
 }
 
