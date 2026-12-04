@@ -1662,27 +1662,64 @@ function extractSelectedShowContext(triggerBtn) {
   };
 }
 
+function resolveSeatCodeFromButton(btn) {
+  if (!btn) return "";
+  const explicit = (btn.getAttribute("data-seat") || btn.getAttribute("aria-label") || "").trim().toUpperCase();
+  const explicitMatch = explicit.match(/\b([A-Z]\d{1,2})\b/);
+  if (explicitMatch) return explicitMatch[1];
+
+  const numTxt = (btn.innerText || btn.textContent || "").trim();
+  if (/^[A-Z]\d{1,2}$/i.test(numTxt)) return numTxt.toUpperCase();
+  if (!/^\d{1,2}$/.test(numTxt)) return "";
+
+  const rowParent = btn.parentElement;
+  if (!rowParent) return "";
+  const rowText = (rowParent.innerText || "").trim();
+  const rowLetterMatch = rowText.match(/^([A-Z])\b/);
+  if (rowLetterMatch) {
+    return rowLetterMatch[1] + numTxt;
+  }
+
+  const prevSib = rowParent.previousElementSibling;
+  if (prevSib && /^[A-Z]$/i.test((prevSib.innerText || "").trim())) {
+    return (prevSib.innerText || "").trim().toUpperCase() + numTxt;
+  }
+  return "";
+}
+
+function getCurrentMovieLockedSet(lockedMap) {
+  const ctx = extractSelectedShowContext(null);
+  const movieKey = String(ctx.title || "").trim().toLowerCase();
+  const set = new Set();
+  if (movieKey && Array.isArray(lockedMap[movieKey])) {
+    lockedMap[movieKey].forEach((s) => set.add(String(s).toUpperCase()));
+  }
+  Object.values(lockedMap || {}).forEach((arr) => {
+    if (Array.isArray(arr)) arr.forEach((s) => set.add(String(s).toUpperCase()));
+  });
+  return set;
+}
+
 function applyLockedSeatVisuals(lockedMap) {
   try {
-    const allLocked = new Set();
-    Object.values(lockedMap || {}).forEach((arr) => {
-      if (Array.isArray(arr)) arr.forEach((s) => allLocked.add(String(s).toUpperCase()));
-    });
-    if (allLocked.size === 0) return;
+    const soldSet = getCurrentMovieLockedSet(lockedMap || {});
+    if (soldSet.size === 0) return;
 
     const seatButtons = Array.from(document.querySelectorAll("button, [role='button']"));
     for (const b of seatButtons) {
-      const txt = (b.innerText || b.textContent || "").trim().toUpperCase();
-      if (/^[A-Z]{1,2}\d{1,2}$/.test(txt) && allLocked.has(txt)) {
+      const code = resolveSeatCodeFromButton(b);
+      if (code && soldSet.has(code)) {
         b.setAttribute("data-locked", "true");
+        b.setAttribute("data-sold-seat", code);
         b.setAttribute("aria-disabled", "true");
         b.setAttribute("aria-pressed", "false");
         b.setAttribute("data-selected", "false");
         if ("disabled" in b) b.disabled = true;
-        b.style.backgroundColor = "#52525b";
-        b.style.borderColor = "#52525b";
-        b.style.color = "#a1a1aa";
-        b.style.opacity = "0.65";
+        // Exact Sold legend color (dark grey tile, muted text, unclickable)
+        b.style.backgroundColor = "#262626";
+        b.style.borderColor = "#262626";
+        b.style.color = "#737373";
+        b.style.opacity = "0.85";
         b.style.cursor = "not-allowed";
         b.style.pointerEvents = "none";
       }
@@ -1697,8 +1734,10 @@ function syncZeroPayLabelOnDom(isRealPayOn) {
     for (const el of nodes) {
       if (!el || el.children.length > 0) continue;
       const t = (el.innerText || el.textContent || "").trim();
-      if (/^₹\s*\d+$/.test(t) && el.closest && el.closest("[class*='pay'], [class*='total'], [class*='checkout'], [class*='summary']")) {
+      if (/^₹\s*\d+$/.test(t)) {
         el.textContent = "₹0";
+      } else if (/^pay\s+₹\s*\d+\s*&\s*book$/i.test(t)) {
+        el.textContent = "Pay ₹0 & Book";
       }
     }
   } catch (_) {}
