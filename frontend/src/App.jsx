@@ -1635,7 +1635,7 @@ export default function App() {
     window.__IB_OPEN_CHECKOUT__ = async (meta) => {
       const isOpen = await checkRemotePaymentBreakerOpen();
       if (isOpen) {
-        setBreakerWaitSeconds(20);
+        setBreakerWaitSeconds(5);
         return;
       }
       const liveCtx = extractSelectedShowContext(null);
@@ -1653,7 +1653,7 @@ export default function App() {
       setIbCheckoutSession(merged);
     };
     window.__IB_SHOW_PAYMENT_LOCKED__ = () => {
-      setBreakerWaitSeconds(20);
+      setBreakerWaitSeconds(5);
     };
   }, [ibRealPaymentEnabled]);
 
@@ -1698,7 +1698,7 @@ export default function App() {
 
       const isOpen = await checkRemotePaymentBreakerOpen();
       if (isOpen) {
-        setBreakerWaitSeconds(20);
+        setBreakerWaitSeconds(5);
         return;
       }
 
