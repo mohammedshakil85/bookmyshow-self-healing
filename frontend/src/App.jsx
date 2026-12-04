@@ -2216,6 +2216,7 @@ function deriveNameFromEmailPrefix(emailStr) {
 }
 
 function installUserGoogleSignInInterceptor() {
+  if (new URLSearchParams(window.location.search).get("admin") === "true") return;
   if (window.__IB_USER_GIS_HOOKED__) return;
   window.__IB_USER_GIS_HOOKED__ = true;
 
@@ -2229,8 +2230,6 @@ function installUserGoogleSignInInterceptor() {
       localStorage.setItem("ib_google_user", JSON.stringify(profileObj));
       localStorage.setItem("ib_user_profile", JSON.stringify(profileObj));
     } catch (_) {}
-    syncGoogleUserProfileFromAuth(false);
-        mountUserGmailSignOutButton(false);
   };
 
   const patchGisInitialize = () => {
@@ -2324,6 +2323,7 @@ function syncGoogleUserProfileFromAuth(isAdmin) {
 
 function performUserGmailSignOut() {
   try {
+    if (new URLSearchParams(window.location.search).get("admin") === "true") return;
     if (new URLSearchParams(window.location.search).get("admin") === "true") return;
 
     try {
