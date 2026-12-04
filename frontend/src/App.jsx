@@ -310,7 +310,7 @@ function BaseApp() {
         ? {
             type: "warn",
             title: "Chaos Injected on Payment Service (:5002)",
-            msg: "Auto-heals in 20s cooldown or click Heal anytime. Movies & Seat Selection stay 100% online!",
+            msg: "Auto-heals in 5s cooldown or click Heal anytime. Movies & Seat Selection stay 100% online!",
           }
         : {
             type: "ok",
@@ -382,7 +382,7 @@ function BaseApp() {
         setGatewayAlert({
           type: "circuit",
           title: "Circuit Breaker OPEN (HTTP 503 Fail-Fast)",
-          msg: "Payment service crashed! Self-Healing Gateway blocked payment retries and will auto-recover after 20s cooldown.",
+          msg: "Payment service crashed! Self-Healing Gateway blocked payment retries and will auto-recover after 5s cooldown.",
         });
         setLoading(false);
         return;
