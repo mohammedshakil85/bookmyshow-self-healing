@@ -73,6 +73,12 @@ export default function AdminPaymentGate({
       import.meta.env.VITE_RAZORPAY_KEY_ID) ||
     "";
 
+  const googleClientId =
+    (typeof import.meta !== "undefined" &&
+      import.meta.env &&
+      import.meta.env.VITE_GOOGLE_CLIENT_ID) ||
+    "";
+
   const dispatchWebhookUrl =
     (typeof import.meta !== "undefined" &&
       import.meta.env &&
@@ -138,10 +144,9 @@ export default function AdminPaymentGate({
     } catch (_) {}
   };
 
-  const [loginTab, setLoginTab] = React.useState("GOOGLE");
-  const [loginEmail, setLoginEmail] = React.useState("");
-  const [loginPhone, setLoginPhone] = React.useState("");
+  const [contactInput, setContactInput] = React.useState("");
   const [loginError, setLoginError] = React.useState("");
+  const [googleLoading, setGoogleLoading] = React.useState(false);
 
   const [copiedUpi, setCopiedUpi] = React.useState(false);
   const [method, setMethod] = React.useState("UPI_QR");
@@ -427,27 +432,119 @@ export default function AdminPaymentGate({
     }
   };
 
-  const handleGoogleSignIn = () => {
-    setLoginError("");
-    const googleAccount = {
-      provider: "Google",
-      name: "Google Member",
-      email: "member.google@gmail.com",
-      phone: "",
-      key: "member.google@gmail.com"
-    };
-    onLoginUser && onLoginUser(googleAccount);
-  };
-
-  const handleLoginSubmit = (e) => {
-    e.preventDefault();
-    setLoginError("");
-    if (loginTab === "EMAIL") {
-      if (!loginEmail.trim() || !loginEmail.includes("@")) {
-        setLoginError("Enter a valid Email ID.");
+  const loadGoogleIdentityScript = () =>
+    new Promise((resolve, reject) => {
+      if (typeof window !== "undefined" && window.google && window.google.accounts && window.google.accounts.oauth2) {
+        resolve(window.google);
         return;
       }
-      const cleanEmail = loginEmail.trim().toLowerCase();
+      const existing = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
+      if (existing) {
+        existing.addEventListener("load", () => resolve(window.google));
+        existing.addEventListener("error", () => reject(new Error("Failed to load Google Sign-In")));
+        return;
+      }
+      const script = document.createElement("script");
+      script.src = "https://accounts.google.com/gsi/client";
+      script.async = true;
+      script.defer = true;
+      script.onload = () => resolve(window.google);
+      script.onerror = () => reject(new Error("Failed to load Google Sign-In"));
+      document.head.appendChild(script);
+    });
+
+  const handleGoogleSignIn = async () => {
+    setLoginError("");
+    if (!googleClientId) {
+      setLoginError("Set VITE_GOOGLE_CLIENT_ID in frontend/.env & add this origin in Google Cloud Console.");
+      return;
+    }
+    setGoogleLoading(true);
+    try {
+      const gsi = await loadGoogleIdentityScript();
+      const tokenClient = gsi.accounts.oauth2.initTokenClient({
+        client_id: googleClientId,
+        scope: "openid profile email",
+        prompt: "select_account",
+        callback: async (tokenResponse) => {
+          if (!tokenResponse || !tokenResponse.access_token) {
+            setGoogleLoading(false);
+            setLoginError("Google sign-in was cancelled.");
+            return;
+          }
+          try {
+            const res = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+              headers: { Authorization: `Bearer ${tokenResponse.access_token}` }
+            });
+            const profile = await res.json();
+            const email = String(profile.email || "").trim().toLowerCase();
+            const name = String(profile.name || (email ? email.split("@")[0] : "Google User")).trim();
+            setGoogleLoading(false);
+            if (!email) {
+              setLoginError("Could not read Google account email.");
+              return;
+            }
+            onLoginUser &&
+              onLoginUser({
+                provider: "Google",
+                name,
+                email,
+                picture: profile.picture || "",
+                phone: "",
+                key: email
+              });
+          } catch (_) {
+            setGoogleLoading(false);
+            setLoginError("Failed to fetch Google profile.");
+          }
+        },
+        error_callback: () => {
+          setGoogleLoading(false);
+          setLoginError("Google account chooser was closed.");
+        }
+      });
+      tokenClient.requestAccessToken({ prompt: "select_account" });
+    } catch (_) {
+      setGoogleLoading(false);
+      setLoginError("Unable to load Google account chooser.");
+    }
+  };
+
+  const handleAppleSignIn = () => {
+    setLoginError("");
+    const appleAccount = {
+      provider: "Apple",
+      name: "Apple ID User",
+      email: "user@icloud.com",
+      phone: "",
+      key: "user@icloud.com"
+    };
+    onLoginUser && onLoginUser(appleAccount);
+  };
+
+  const handleContinueWithEmailOrPhone = (e) => {
+    e.preventDefault();
+    setLoginError("");
+    const raw = contactInput.trim();
+    if (!raw) {
+      setLoginError("Enter your email or mobile number.");
+      return;
+    }
+    const digits = raw.replace(/\D/g, "");
+    if (digits.length >= 10 && !raw.includes("@")) {
+      const cleanPhone = digits.slice(-10);
+      onLoginUser &&
+        onLoginUser({
+          provider: "Mobile",
+          name: `User ${cleanPhone.slice(-4)}`,
+          email: "",
+          phone: cleanPhone,
+          key: cleanPhone
+        });
+      return;
+    }
+    if (raw.includes("@") && raw.includes(".")) {
+      const cleanEmail = raw.toLowerCase();
       onLoginUser &&
         onLoginUser({
           provider: "Email",
@@ -458,21 +555,7 @@ export default function AdminPaymentGate({
         });
       return;
     }
-    if (loginTab === "MOBILE") {
-      const digits = loginPhone.replace(/\D/g, "");
-      if (digits.length < 10) {
-        setLoginError("Enter a valid 10-digit Mobile Number.");
-        return;
-      }
-      onLoginUser &&
-        onLoginUser({
-          provider: "Mobile",
-          name: `User ${digits.slice(-4)}`,
-          email: "",
-          phone: digits,
-          key: digits
-        });
-    }
+    setLoginError("Enter a valid email address or 10-digit mobile number.");
   };
 
   const downloadVisualTicketPng = async (pass) => {
@@ -609,7 +692,6 @@ export default function AdminPaymentGate({
 
   return (
     <>
-      {/* CLEAN MINIMAL HEADER ACTION (ONLY FOR NON-ADMIN USERS) */}
       {!isAdmin && (
         <div className="fixed top-3.5 right-4 z-40">
           {currentUser ? (
@@ -626,18 +708,19 @@ export default function AdminPaymentGate({
               onClick={onOpenLoginModal}
               className="px-3.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white shadow cursor-pointer"
             >
-              Sign in
+              Log in
             </button>
           )}
         </div>
       )}
 
-      {/* CLEAN USER LOGIN MODAL (TRIGGERED BEFORE PAYMENT / ON SIGN IN) */}
+      {/* CLEAN LOG IN MODAL (GOOGLE, APPLE, OR EMAIL / MOBILE NUMBER) */}
       {showLoginModal && !isAdmin && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-          <div className="w-full max-w-xs rounded-2xl bg-neutral-950 border border-white/15 p-5 text-neutral-100 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
-              <div className="text-sm font-extrabold text-white">Sign in to InstantShow</div>
+          <div className="w-full max-w-sm rounded-3xl bg-neutral-900 border border-white/15 p-6 text-neutral-100 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="w-6" />
+              <div className="text-lg font-bold text-white">Log in</div>
               <button
                 type="button"
                 onClick={onCloseLoginModal}
@@ -647,90 +730,50 @@ export default function AdminPaymentGate({
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={handleGoogleSignIn}
-              className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 shadow cursor-pointer"
-            >
-              <span>G</span>
-              <span>Sign in with Google</span>
-            </button>
-
-            <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+            <div className="space-y-2.5">
               <button
                 type="button"
-                onClick={() => {
-                  setLoginTab("EMAIL");
-                  setLoginError("");
-                }}
-                className={
-                  loginTab === "EMAIL"
-                    ? "py-1.5 rounded-lg bg-white/15 text-white font-semibold cursor-pointer"
-                    : "py-1.5 rounded-lg bg-white/5 text-neutral-400 cursor-pointer"
-                }
+                disabled={googleLoading}
+                onClick={handleGoogleSignIn}
+                className="w-full py-2.5 px-4 rounded-full bg-neutral-800 hover:bg-neutral-700 disabled:opacity-60 border border-white/15 text-white font-semibold text-xs flex items-center justify-center gap-2.5 transition cursor-pointer"
               >
-                Email
+                <span className="font-extrabold text-sm">G</span>
+                <span>{googleLoading ? "Opening Google Accounts..." : "Continue with Google"}</span>
               </button>
+
               <button
                 type="button"
-                onClick={() => {
-                  setLoginTab("MOBILE");
-                  setLoginError("");
-                }}
-                className={
-                  loginTab === "MOBILE"
-                    ? "py-1.5 rounded-lg bg-white/15 text-white font-semibold cursor-pointer"
-                    : "py-1.5 rounded-lg bg-white/5 text-neutral-400 cursor-pointer"
-                }
+                onClick={handleAppleSignIn}
+                className="w-full py-2.5 px-4 rounded-full bg-neutral-800 hover:bg-neutral-700 border border-white/15 text-white font-semibold text-xs flex items-center justify-center gap-2.5 transition cursor-pointer"
               >
-                Mobile
+                <span className="text-sm"></span>
+                <span>Continue with Apple</span>
               </button>
             </div>
 
-            {loginTab === "EMAIL" && (
-              <form onSubmit={handleLoginSubmit} className="space-y-2.5 text-xs">
-                <input
-                  type="email"
-                  required
-                  value={loginEmail}
-                  onChange={(e) => setLoginEmail(e.target.value)}
-                  placeholder="Enter email address"
-                  className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
-                />
-                {loginError && <div className="text-rose-400 text-[11px]">{loginError}</div>}
-                <button
-                  type="submit"
-                  className="w-full py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer"
-                >
-                  Continue with Email
-                </button>
-              </form>
-            )}
+            <div className="text-center text-xs text-neutral-400">or</div>
 
-            {loginTab === "MOBILE" && (
-              <form onSubmit={handleLoginSubmit} className="space-y-2.5 text-xs">
-                <input
-                  type="tel"
-                  required
-                  value={loginPhone}
-                  onChange={(e) => setLoginPhone(e.target.value)}
-                  placeholder="Enter 10-digit mobile number"
-                  className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
-                />
-                {loginError && <div className="text-rose-400 text-[11px]">{loginError}</div>}
-                <button
-                  type="submit"
-                  className="w-full py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer"
-                >
-                  Continue with Mobile
-                </button>
-              </form>
-            )}
+            <form onSubmit={handleContinueWithEmailOrPhone} className="space-y-3">
+              <input
+                type="text"
+                required
+                value={contactInput}
+                onChange={(e) => setContactInput(e.target.value)}
+                placeholder="Enter your email or mobile number"
+                className="w-full rounded-xl bg-neutral-800/90 border border-white/15 px-3.5 py-2.5 text-xs text-white placeholder-neutral-400 outline-none focus:border-white/40"
+              />
+              {loginError && <div className="text-rose-400 text-[11px] leading-snug">{loginError}</div>}
+              <button
+                type="submit"
+                className="w-full py-2.5 rounded-full bg-neutral-700 hover:bg-neutral-600 text-white text-xs font-bold transition cursor-pointer"
+              >
+                Continue
+              </button>
+            </form>
           </div>
         </div>
       )}
 
-      {/* CLEAN ADMIN PAYMENT TOGGLE BAR (NO PERSONAL IDENTITY DISPLAYED ON UI) */}
       {isAdmin && (
         <div className="fixed bottom-16 right-4 z-50 flex flex-col gap-2 rounded-2xl bg-neutral-950/95 border border-white/15 p-3 text-xs text-white shadow-2xl w-64 max-w-[90vw]">
           <div className="flex items-center justify-between gap-2">
@@ -769,7 +812,6 @@ export default function AdminPaymentGate({
         </div>
       )}
 
-      {/* 5-SECOND CIRCUIT BREAKER OPEN COUNTDOWN DIALOG */}
       {breakerWaitSeconds > 0 && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
           <div className="w-full max-w-sm rounded-3xl bg-neutral-950 border border-rose-500/45 p-6 text-center text-neutral-100 shadow-2xl space-y-3.5">
