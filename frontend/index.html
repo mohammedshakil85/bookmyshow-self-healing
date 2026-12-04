@@ -11,11 +11,12 @@
   
 
 
+
 <!-- IB_USER_PANEL_AUTH_START -->
 <script>
 (function () {
-  if (window.__IB_USER_DATA_RESET_ACTIVE__) return;
-  window.__IB_USER_DATA_RESET_ACTIVE__ = true;
+  if (window.__IB_USER_FINAL_SYNC_V2__) return;
+  window.__IB_USER_FINAL_SYNC_V2__ = true;
 
   function isAdminMode() {
     try {
@@ -25,103 +26,141 @@
     }
   }
 
-  function deleteAllUserDataAndReset() {
-    try {
-      if (window.google && window.google.accounts && window.google.accounts.id) {
-        if (typeof window.google.accounts.id.disableAutoSelect === "function") {
-          window.google.accounts.id.disableAutoSelect();
-        }
-      }
-    } catch (_) {}
-
-    var userKeys = [
-      "ib_google_user",
-      "google_user",
-      "ib_user_profile",
-      "ib_auth_user",
-      "ib_active_user",
-      "user_profile",
-      "logged_in_user",
-      "gis_credential"
-    ];
-
-    for (var i = 0; i < userKeys.length; i++) {
-      try {
-        localStorage.removeItem(userKeys[i]);
-        sessionStorage.removeItem(userKeys[i]);
-      } catch (_) {}
-    }
-
-    try {
-      for (var j = localStorage.length - 1; j >= 0; j--) {
-        var k = localStorage.key(j);
-        if (!k) continue;
-        if (/admin|locked_seats|all_bookings|real_payment|merchant_upi/i.test(k)) continue;
-        if (/user|profile|auth|google|session|login|mohammedshakil/i.test(k)) {
-          localStorage.removeItem(k);
-        }
-      }
-    } catch (_) {}
-
-    try {
-      sessionStorage.setItem("ib_user_reset_done", "1");
-    } catch (_) {}
-
-    window.location.replace(window.location.origin + window.location.pathname);
+  function cleanNameNoDigits(str) {
+    var local = String(str || "").split("@")[0] || "";
+    var parts = local
+      .replace(/\d+/g, " ")
+      .replace(/[._-]+/g, " ")
+      .replace(/[^a-zA-Z\s]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .split(" ")
+      .filter(Boolean);
+    return parts.map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(); }).join(" ");
   }
 
-  function ensureUserSignOutButton() {
+  function decodeJwt(token) {
     try {
-      if (isAdminMode()) return;
+      if (!token || typeof token !== "string") return null;
+      var seg = token.split(".")[1];
+      if (!seg) return null;
+      var norm = seg.replace(/-/g, "+").replace(/_/g, "/");
+      return JSON.parse(decodeURIComponent(escape(window.atob(norm))));
+    } catch (_) {
+      return null;
+    }
+  }
 
-      // On first load after a reset, delete any pre-seeded non-admin user entry once
+  function hookGoogleAuth() {
+    try {
+      var gisId = window.google && window.google.accounts && window.google.accounts.id;
+      if (gisId && typeof gisId.initialize === "function" && !gisId.__ibV2Hooked) {
+        gisId.__ibV2Hooked = true;
+        var origInit = gisId.initialize.bind(gisId);
+        gisId.initialize = function (cfg) {
+          var nextCfg = Object.assign({}, cfg);
+          var origCb = cfg && cfg.callback;
+          nextCfg.callback = function (resp) {
+            try {
+              if (!isAdminMode() && resp && resp.credential) {
+                var p = decodeJwt(resp.credential);
+                var em = String((p && p.email) || "").trim().toLowerCase();
+                if (em && em.indexOf("@") !== -1) {
+                  var nm = cleanNameNoDigits(em) || String((p && p.name) || "").replace(/\d+/g, "").trim() || em;
+                  var u = { email: em, name: nm };
+                  localStorage.setItem("ib_google_user", JSON.stringify(u));
+                  localStorage.setItem("ib_user_profile", JSON.stringify(u));
+                }
+              }
+            } catch (_) {}
+            if (typeof origCb === "function") return origCb.apply(this, arguments);
+          };
+          return origInit(nextCfg);
+        };
+      }
+    } catch (_) {}
+  }
+
+  function getSavedUser() {
+    var keys = ["ib_google_user", "ib_user_profile", "google_user", "ib_auth_user", "ib_active_user"];
+    for (var i = 0; i < keys.length; i++) {
       try {
-        if (!sessionStorage.getItem("ib_user_initial_purged")) {
-          sessionStorage.setItem("ib_user_initial_purged", "1");
-          ["ib_google_user", "google_user", "ib_user_profile", "ib_auth_user", "ib_active_user", "user_profile", "logged_in_user"].forEach(function (k) {
-            try { localStorage.removeItem(k); } catch (_) {}
-          });
+        var raw = localStorage.getItem(keys[i]);
+        if (!raw) continue;
+        var obj = JSON.parse(raw);
+        var em = String((obj && (obj.email || (obj.user && obj.user.email))) || "").trim().toLowerCase();
+        if (em && em.indexOf("@") !== -1) {
+          var nm = cleanNameNoDigits(em) || String((obj && obj.name) || "").replace(/\d+/g, "").trim() || em;
+          return { email: em, name: nm };
         }
       } catch (_) {}
+    }
+    return null;
+  }
 
-      if (document.getElementById("ib-user-reset-signout-btn")) return;
+  function fillInput(el, val) {
+    try {
+      if (!el || !val || el.value === val) return;
+      var proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      var desc = Object.getOwnPropertyDescriptor(proto, "value");
+      if (desc && typeof desc.set === "function") desc.set.call(el, val);
+      else el.value = val;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    } catch (_) {}
+  }
 
-      var btns = Array.prototype.slice.call(document.querySelectorAll("button"));
-      var targetAnchor = null;
-      for (var i = 0; i < btns.length; i++) {
-        var b = btns[i];
-        if (!b || b.id === "ib-user-reset-signout-btn") continue;
-        var r = b.getBoundingClientRect();
-        var t = (b.innerText || b.textContent || "").trim();
-        if (r.top >= 0 && r.top < 120 && r.left > 500 && r.height >= 24 && r.height <= 75 && t.length >= 2 && t.length <= 50 && !/search|cities|all|movies|events|sports/i.test(t)) {
-          targetAnchor = b;
-          break;
+  function cleanLoginButtonIcon() {
+    var btns = Array.prototype.slice.call(document.querySelectorAll("button"));
+    for (var i = 0; i < btns.length; i++) {
+      var b = btns[i];
+      if (!b || b.id === "ib-user-reset-signout-btn") continue;
+      var txt = (b.innerText || b.textContent || "").trim().toLowerCase();
+      if (/^log\s*in$|^sign\s*in$/i.test(txt)) {
+        var children = Array.prototype.slice.call(b.children);
+        for (var c = 0; c < children.length; c++) {
+          var ch = children[c];
+          var chTxt = (ch.innerText || ch.textContent || "").trim();
+          if (ch.tagName === "SVG" || chTxt === "U" || chTxt.length <= 1) {
+            ch.style.display = "none";
+          }
         }
       }
+    }
+  }
 
-      if (targetAnchor) {
-        var outBtn = document.createElement("button");
-        outBtn.type = "button";
-        outBtn.id = "ib-user-reset-signout-btn";
-        outBtn.textContent = "Sign Out";
-        outBtn.style.cssText =
-          "display:inline-flex;align-items:center;justify-content:center;margin-left:8px;padding:7px 13px;border-radius:10px;font-size:12px;font-weight:700;color:#fca5a5;background:#7f1d1d;border:1px solid #f87171;cursor:pointer;white-space:nowrap;flex-shrink:0;z-index:50;";
-        outBtn.addEventListener("click", function (ev) {
-          ev.preventDefault();
-          ev.stopPropagation();
-          deleteAllUserDataAndReset();
-        });
-        targetAnchor.insertAdjacentElement("afterend", outBtn);
+  function syncUserDetails() {
+    try {
+      if (isAdminMode()) return;
+      hookGoogleAuth();
+      cleanLoginButtonIcon();
+
+      var user = getSavedUser();
+      if (!user) return;
+
+      localStorage.setItem("ib_user_profile", JSON.stringify(user));
+      localStorage.setItem("ib_google_user", JSON.stringify(user));
+
+      var inputs = Array.prototype.slice.call(document.querySelectorAll("input, textarea"));
+      for (var i = 0; i < inputs.length; i++) {
+        var inp = inputs[i];
+        if (!inp || (inp.closest && inp.closest("[data-admin-panel='true']"))) continue;
+        var meta = ((inp.type || "") + " " + (inp.placeholder || "") + " " + ((inp.parentElement && inp.parentElement.innerText) || "")).toLowerCase();
+        if (inp.type === "email" || /email|mail|@gmail/i.test(meta)) {
+          fillInput(inp, user.email);
+        } else if (/full name|your name|enter your name|\bname\b/i.test(meta) && !/upi|city|search/i.test(meta)) {
+          fillInput(inp, user.name);
+        }
       }
     } catch (_) {}
   }
 
   if (!isAdminMode()) {
-    setInterval(ensureUserSignOutButton, 300);
+    setInterval(syncUserDetails, 300);
     if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", ensureUserSignOutButton);
+      document.addEventListener("DOMContentLoaded", syncUserDetails);
     } else {
-      ensureUserSignOutButton();
+      syncUserDetails();
     }
   }
 })();
