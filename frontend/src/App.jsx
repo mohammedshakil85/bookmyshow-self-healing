@@ -2185,6 +2185,141 @@ function removeSreHealthBadgeEverywhere() {
   } catch (_) {}
 }
 
+
+function deriveNameFromEmailPrefix(emailStr) {
+  try {
+    const raw = String(emailStr || "").trim().toLowerCase();
+    if (!raw || !raw.includes("@")) return "";
+    let prefix = raw.split("@")[0].replace(/d+/g, " ").replace(/[._-]+/g, " ").replace(/[^a-zs]/gi, " ").trim();
+    if (!prefix) return "";
+    if (!prefix.includes(" ") && prefix.length >= 10) {
+      const commonSplits = ["mohammed", "muhammad", "mohamed", "shakil", "kumar", "raj", "arun", "vijay", "ajith", "surya", "karthik", "praveen", "santhosh", "deepak", "vignesh", "manoj", "midhun", "mithran", "saran"];
+      for (const word of commonSplits) {
+        const idx = prefix.indexOf(word);
+        if (idx === 0 && prefix.length > word.length) {
+          prefix = prefix.slice(0, word.length) + " " + prefix.slice(word.length);
+          break;
+        } else if (idx > 0) {
+          prefix = prefix.slice(0, idx) + " " + prefix.slice(idx);
+          break;
+        }
+      }
+    }
+    return prefix
+      .split(/s+/)
+      .filter(Boolean)
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(" ");
+  } catch (_) {
+    return "";
+  }
+}
+
+function installUserGoogleSignInInterceptor() {
+  if (window.__IB_USER_GIS_HOOKED__) return;
+  window.__IB_USER_GIS_HOOKED__ = true;
+
+  const persistUserFromEmail = (email) => {
+    if (new URLSearchParams(window.location.search).get("admin") === "true") return;
+    const cleanEmail = String(email || "").trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes("@")) return;
+    const derivedName = deriveNameFromEmailPrefix(cleanEmail) || cleanEmail.split("@")[0];
+    const profileObj = { name: derivedName, email: cleanEmail };
+    try {
+      localStorage.setItem("ib_google_user", JSON.stringify(profileObj));
+      localStorage.setItem("ib_user_profile", JSON.stringify(profileObj));
+    } catch (_) {}
+    syncGoogleUserProfileFromAuth(false);
+  };
+
+  const patchGisInitialize = () => {
+    try {
+      const idApi = window.google && window.google.accounts && window.google.accounts.id;
+      if (idApi && typeof idApi.initialize === "function" && !idApi.__ibWrappedInit) {
+        const origInit = idApi.initialize.bind(idApi);
+        idApi.initialize = function (cfg) {
+          const wrappedCfg = Object.assign({}, cfg);
+          const origCb = cfg && cfg.callback;
+          wrappedCfg.callback = function (resp) {
+            try {
+              if (resp && resp.credential) {
+                const payloadPart = resp.credential.split(".")[1];
+                const b64 = payloadPart.replace(/-/g, "+").replace(/_/g, "/");
+                const json = JSON.parse(decodeURIComponent(escape(window.atob(b64))));
+                if (json && json.email) {
+                  persistUserFromEmail(json.email);
+                }
+              }
+            } catch (_) {}
+            if (typeof origCb === "function") return origCb.apply(this, arguments);
+          };
+          return origInit(wrappedCfg);
+        };
+        idApi.__ibWrappedInit = true;
+      }
+    } catch (_) {}
+  };
+
+  patchGisInitialize();
+  setInterval(patchGisInitialize, 400);
+}
+
+function syncGoogleUserProfileFromAuth(isAdmin) {
+  try {
+    const isAdminNow = Boolean(isAdmin) || new URLSearchParams(window.location.search).get("admin") === "true";
+    if (isAdminNow) return;
+
+    installUserGoogleSignInInterceptor();
+
+    const setNativeVal = (el, val) => {
+      try {
+        const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+        const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+        if (setter) setter.call(el, val);
+        else el.value = val;
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      } catch (_) {}
+    };
+
+    let foundEmail = "";
+    for (const key of ["ib_google_user", "ib_user_profile", "google_user", "ib_auth_user"]) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw);
+        const em = String(parsed?.email || parsed?.user?.email || "").trim().toLowerCase();
+        if (em && em.includes("@")) {
+          foundEmail = em;
+          break;
+        }
+      } catch (_) {}
+    }
+
+    if (!foundEmail) return;
+    const generatedName = deriveNameFromEmailPrefix(foundEmail);
+
+    for (const inp of Array.from(document.querySelectorAll("input, textarea"))) {
+      if (!inp) continue;
+      const t = (inp.getAttribute("type") || "").toLowerCase();
+      const p = (inp.getAttribute("placeholder") || "").toLowerCase();
+      const l = (inp.labels?.[0]?.innerText || "").toLowerCase();
+      const wrap = (inp.parentElement?.innerText || "").toLowerCase();
+      const blob = `${t} ${p} ${l} ${wrap}`;
+
+      if (/upi|search|city|movie|cinema|mobile|phone/i.test(blob) && !/email|gmail/i.test(blob)) continue;
+
+      if (t === "email" || /email|mail|@gmail/i.test(blob)) {
+        if (inp.value !== foundEmail) setNativeVal(inp, foundEmail);
+      } else if (/full name|your name|enter your name|name/i.test(blob) && generatedName) {
+        if (!inp.value || /enter your name/i.test(p) || inp.value.toLowerCase() !== generatedName.toLowerCase()) {
+          setNativeVal(inp, generatedName);
+        }
+      }
+    }
+  } catch (_) {}
+}
+
 export default function App() {
   const isAdmin = React.useMemo(() => {
     try {
