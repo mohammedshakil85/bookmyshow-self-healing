@@ -2061,6 +2061,7 @@ function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
       const observer = new MutationObserver(() => {
         if (new URLSearchParams(window.location.search).get("admin") !== "true") return;
         enforceAdminLockedFieldsAndRedCircle(true);
+        mountPaymentToggleInsideAdminSreBar(true);
       });
       observer.observe(document.body, { childList: true, subtree: true });
 
@@ -2071,6 +2072,95 @@ function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
           if (expected && el.value !== expected) forceValue(el, expected);
         }
       }, 200);
+    }
+  } catch (_) {}
+}
+
+
+function mountPaymentToggleInsideAdminSreBar(isAdmin) {
+  try {
+    const isAdminNow = Boolean(isAdmin) || new URLSearchParams(window.location.search).get("admin") === "true";
+    if (!isAdminNow) return;
+
+    // 1. Remove any sticky bottom-right Real Pay card if still present
+    for (const box of Array.from(document.querySelectorAll("div"))) {
+      if (!box) continue;
+      const cls = String(box.className || "");
+      const txt = (box.innerText || "").trim();
+      if (cls.includes("fixed") && cls.includes("bottom-") && /receiver\s+upi\s+handle/i.test(txt) && txt.length < 220) {
+        box.style.setProperty("display", "none", "important");
+      }
+    }
+
+    // 2. Find "Crash Payment (:5002)" button inside "Admin SRE Control Panel Active" bar and replace it
+    const crashBtn = Array.from(document.querySelectorAll("button")).find(
+      (b) => b && /crash\s+payment/i.test((b.innerText || b.textContent || "").trim())
+    );
+    if (!crashBtn || !crashBtn.parentElement) return;
+
+    crashBtn.style.setProperty("display", "none", "important");
+    const btnRow = crashBtn.parentElement;
+
+    const isPayOn = Boolean(window.__IB_REAL_PAYMENT_ENABLED__);
+    const upiVal = localStorage.getItem("ib_merchant_upi_id") || "mohammedshakil8584@okhdfcbank";
+
+    let host = btnRow.querySelector("#ib-sre-inline-pay-controls");
+    if (!host) {
+      host = document.createElement("div");
+      host.id = "ib-sre-inline-pay-controls";
+      host.style.display = "inline-flex";
+      host.style.flexWrap = "wrap";
+      host.style.alignItems = "center";
+      host.style.gap = "8px";
+      btnRow.appendChild(host);
+    }
+
+    const statusKey = `${isPayOn}|${upiVal}`;
+    if (host.getAttribute("data-ib-state") !== statusKey) {
+      host.setAttribute("data-ib-state", statusKey);
+      host.innerHTML = `
+        <span style="padding:6px 12px;border-radius:9999px;font-size:12px;font-weight:700;border:1px solid ${
+          isPayOn ? "rgba(16,185,129,0.45)" : "rgba(245,158,11,0.45)"
+        };background:${isPayOn ? "rgba(6,78,59,0.55)" : "rgba(120,53,15,0.45)"};color:${
+          isPayOn ? "#6ee7b7" : "#fcd34d"
+        };">
+          ${isPayOn ? "REAL PAY: ON" : "REAL PAY: OFF (₹0)"}
+        </span>
+        <button type="button" id="ib-sre-toggle-pay-btn" style="padding:7px 14px;border-radius:9999px;font-size:12px;font-weight:700;color:#fff;border:none;cursor:pointer;background:${
+          isPayOn ? "#e11d48" : "#059669"
+        };">
+          ${isPayOn ? "Turn Payment OFF" : "Turn Payment ON"}
+        </button>
+        <input type="text" id="ib-sre-upi-input" value="${upiVal.replace(/"/g, "&quot;")}" title="Receiver UPI Handle" placeholder="Receiver UPI Handle" style="padding:6px 12px;border-radius:9999px;font-size:12px;background:#18181b;color:#f4f4f5;border:1px solid rgba(255,255,255,0.16);outline:none;width:210px;" />
+      `;
+
+      const toggleBtn = host.querySelector("#ib-sre-toggle-pay-btn");
+      if (toggleBtn) {
+        toggleBtn.onclick = () => {
+          if (typeof window.__IB_TOGGLE_REAL_PAY__ === "function") {
+            window.__IB_TOGGLE_REAL_PAY__();
+          } else {
+            const next = !Boolean(window.__IB_REAL_PAYMENT_ENABLED__);
+            window.__IB_REAL_PAYMENT_ENABLED__ = next;
+            try {
+              localStorage.setItem("ib_real_payment_enabled", next ? "true" : "false");
+            } catch (_) {}
+          }
+          setTimeout(() => mountPaymentToggleInsideAdminSreBar(true), 60);
+        };
+      }
+
+      const upiInput = host.querySelector("#ib-sre-upi-input");
+      if (upiInput) {
+        upiInput.onchange = (e) => {
+          const val = String(e.target.value || "").trim() || "mohammedshakil8584@okhdfcbank";
+          try {
+            localStorage.setItem("ib_merchant_upi_id", val);
+          } catch (_) {}
+          const st = typeof window.__IB_GET_REAL_PAY_STATE__ === "function" ? window.__IB_GET_REAL_PAY_STATE__() : null;
+          if (st && typeof st.setMerchantUpi === "function") st.setMerchantUpi(val);
+        };
+      }
     }
   } catch (_) {}
 }
@@ -2111,6 +2201,7 @@ export default function App() {
     injectRecentFeedIntoExistingGrid(allBookings);
       syncNativeProfileAndDrawerState(isAdmin, currentUser);
       enforceAdminLockedFieldsAndRedCircle(isAdmin);
+    mountPaymentToggleInsideAdminSreBar(isAdmin);
       sanitizeUserPaymentDisabledNotice(isAdmin);
       suppressDisabledPopupWhenRealPayOn(Boolean(window.__IB_REAL_PAYMENT_ENABLED__));
       sanitizeUserPaymentDisabledNotice(isAdmin);

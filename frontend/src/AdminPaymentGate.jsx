@@ -754,43 +754,7 @@ export default function AdminPaymentGate({
         </div>
       )}
 
-      {isAdmin && (
-        <div className="fixed bottom-16 right-4 z-50 flex flex-col gap-2 rounded-2xl bg-neutral-950/95 border border-white/15 p-3 text-xs text-white shadow-2xl w-64 max-w-[90vw]">
-          <div className="flex items-center justify-between gap-2">
-            <span
-              className={
-                enabled
-                  ? "px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 font-bold"
-                  : "px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40 font-bold"
-              }
-            >
-              {enabled ? "REAL PAY: ON" : "REAL PAY: OFF (₹0)"}
-            </span>
-            <button
-              type="button"
-              onClick={onToggle}
-              className={
-                enabled
-                  ? "px-2.5 py-1 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold transition cursor-pointer"
-                  : "px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition cursor-pointer"
-              }
-            >
-              {enabled ? "Turn Payment OFF" : "Turn Payment ON"}
-            </button>
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-[11px] text-neutral-400 block">Receiver UPI Handle (Display: InstantShow)</label>
-            <input
-              type="text"
-              value={merchantUpi}
-              onChange={(e) => saveMerchantUpi(e.target.value)}
-              placeholder="mohammedshakil8584@okhdfcbank"
-              className="w-full rounded-lg bg-neutral-900 border border-white/15 px-2.5 py-1.5 text-[11px] text-white outline-none focus:border-emerald-400"
-            />
-          </div>
-        </div>
-      )}
+      
 
       {breakerWaitSeconds > 0 && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
