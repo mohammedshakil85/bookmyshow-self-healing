@@ -961,6 +961,7 @@ function BaseApp() {
                         });
                         window.google?.accounts?.id?.disableAutoSelect?.();
                       } catch (_) {}
+                      try { window.dispatchEvent(new CustomEvent("ib_user_session_changed", { detail: { email: "" } })); } catch (_) {}
                       window.location.replace(window.location.origin + window.location.pathname);
                     }}
                     className="px-3.5 py-2 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-500/40 text-rose-200 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
