@@ -176,6 +176,44 @@ function BaseApp() {
   }, [selectedSeats]);
 
   useEffect(() => {
+    const applyUserEmailSync = (rawEmail) => {
+      try {
+        if (new URLSearchParams(window.location.search).get("admin") === "true") return;
+        const em = String(
+          rawEmail ||
+            JSON.parse(localStorage.getItem("ibs_user_profile") || "null")?.email ||
+            JSON.parse(localStorage.getItem("ib_pure_user_session_v1") || "null")?.email ||
+            ""
+        )
+          .trim()
+          .toLowerCase();
+        if (em) {
+          const emailOnly = { email: em };
+          setSavedProfile(emailOnly);
+          setUserEmail(em);
+          setCurrentUser(emailOnly);
+        } else {
+          setSavedProfile(null);
+          setUserEmail("");
+          setUserName("");
+          setUserPhone("");
+          setCurrentUser(null);
+        }
+      } catch (_) {}
+    };
+
+    window.__ibSyncUserSession = applyUserEmailSync;
+    const onSessionEvt = (ev) => applyUserEmailSync(ev?.detail?.email);
+    window.addEventListener("ib_user_session_changed", onSessionEvt);
+    window.addEventListener("storage", onSessionEvt);
+    return () => {
+      window.removeEventListener("ib_user_session_changed", onSessionEvt);
+      window.removeEventListener("storage", onSessionEvt);
+      if (window.__ibSyncUserSession === applyUserEmailSync) delete window.__ibSyncUserSession;
+    };
+  }, []);
+
+  useEffect(() => {
     if (savedProfile) {
       if (!userName && savedProfile.name) setUserName(savedProfile.name);
       if (!userEmail && savedProfile.email) setUserEmail(savedProfile.email);
@@ -2997,6 +3035,7 @@ export default function App() {
               setUserEmail(emNow);
               setSavedProfile({ email: emNow });
               window.dispatchEvent(new CustomEvent("ib_user_session_changed", { detail: { email: emNow } }));
+              if (typeof window.__ibSyncUserSession === "function") window.__ibSyncUserSession(emNow);
             }
           } catch (_) {}
           if (pendingCheckoutCtx) {
