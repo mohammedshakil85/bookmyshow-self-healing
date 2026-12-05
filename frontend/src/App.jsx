@@ -2666,7 +2666,7 @@ function runIsolatedUserPageSync(isAdmin, currentUser, setCurrentUser) {
     const drawerSignOutId = "ib-isolated-user-signout-btn";
     const existingSignOut = document.getElementById(drawerSignOutId);
 
-    // Sign Out button ONLY after login (when activeEmail exists)
+    // Show Sign Out ONLY after login (when a valid email session is active)
     if (!activeEmail || !activeEmail.includes("@")) {
       if (existingSignOut) existingSignOut.remove();
       return;
@@ -2949,8 +2949,7 @@ export default function App() {
         currentUser={currentUser}
         onLoginUser={(u) => {
           const em = String(u?.email || "").trim().toLowerCase();
-          const cleanNm = (!isAdmin && em && typeof deriveNameFromEmailPrefix === "function" ? "" : "") || String(u?.name || "").trim() || em;
-          const nextU = u && typeof u === "object" ? Object.assign({}, u, { email: em || u.email, name: cleanNm }) : u;
+          const nextU = !isAdmin && em ? { email: em } : u;
           setCurrentUser(nextU);
           saveActiveUser(nextU);
           setShowLoginModal(false);
