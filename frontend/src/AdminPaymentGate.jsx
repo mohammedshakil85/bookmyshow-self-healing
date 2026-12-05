@@ -596,10 +596,11 @@ export default function AdminPaymentGate({
         recaptchaVerifierRef.current = new RecaptchaVerifier(auth, hostEl, {
           size: "invisible"
         });
+        await recaptchaVerifierRef.current.render();
 
         const sendPromise = signInWithPhoneNumber(auth, "+91" + cleanPhone, recaptchaVerifierRef.current);
         const timeoutPromise = new Promise((_, reject) =>
-          setTimeout(() => reject(new Error("SMS request timed out. Check network/adblocker and try Send OTP again.")), 20000)
+          setTimeout(() => reject(new Error("OTP send timed out (12s). Disable adblockers/VPN or check Firebase Phone Auth & reCAPTCHA.")), 12000)
         );
         const confirmation = await Promise.race([sendPromise, timeoutPromise]);
         otpConfirmationRef.current = confirmation;
