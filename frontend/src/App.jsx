@@ -164,8 +164,33 @@ function BaseApp() {
       }
     })()
   );
+  const getUserTicketKey = (em) => {
+    const clean = String(em || "").trim().toLowerCase();
+    return clean ? `ibs_my_tickets_${clean}` : "";
+  };
+  const getActiveUserEmailForTickets = () => {
+    try {
+      if (new URLSearchParams(window.location.search).get("admin") === "true") return "";
+      if (sessionStorage.getItem("ib_user_signed_out_v1") === "1") return "";
+      const p = JSON.parse(localStorage.getItem("ibs_user_profile") || "null");
+      const s = JSON.parse(localStorage.getItem("ib_pure_user_session_v1") || "null");
+      return String(p?.email || s?.email || "").trim().toLowerCase();
+    } catch (_) {
+      return "";
+    }
+  };
+  const readTicketsForEmail = (em) => {
+    const key = getUserTicketKey(em);
+    if (!key) return [];
+    try {
+      const parsed = JSON.parse(localStorage.getItem(key) || "[]");
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
+    }
+  };
   const [myTicketIds, setMyTicketIds] = useState(() =>
-    JSON.parse(localStorage.getItem("ibs_my_tickets") || "[]")
+    readTicketsForEmail(getActiveUserEmailForTickets())
   );
   const [, setSessionSyncTick] = useState(0);
 
@@ -493,9 +518,14 @@ function BaseApp() {
 
       setLatestTicket(bookData);
       selectedSeatsRef.current = [];
-      const updatedIds = [bookData._id, ...myTicketIds];
+      const activeEm = getActiveUserEmailForTickets() || String(userEmail || savedProfile?.email || "").trim().toLowerCase();
+      const baseIds = activeEm ? readTicketsForEmail(activeEm) : [];
+      const updatedIds = [bookData._id, ...baseIds];
       setMyTicketIds(updatedIds);
-      localStorage.setItem("ibs_my_tickets", JSON.stringify(updatedIds));
+      const tKey = getUserTicketKey(activeEm);
+      if (tKey) {
+        localStorage.setItem(tKey, JSON.stringify(updatedIds));
+      }
       setSelectedSeats([]);
       await fetchMovies();
       await fetchBookings();
@@ -529,7 +559,11 @@ function BaseApp() {
     return matchesSearch && matchesCity && matchesLang && matchesCat;
   });
 
-  const myBookings = bookings.filter((b) => myTicketIds.includes(b._id));
+  const activeEmailNow = getActiveUserEmailForTickets();
+  const effectiveTicketIds = activeEmailNow ? readTicketsForEmail(activeEmailNow) : [];
+  const myBookings = activeEmailNow
+    ? bookings.filter((b) => effectiveTicketIds.includes(b._id) || String(b?.userEmail || b?.email || "").trim().toLowerCase() === activeEmailNow)
+    : [];
   const visibleBookings = isAdmin ? bookings : myBookings;
 
   
@@ -1593,8 +1627,17 @@ function loadAllBookings() {
 
 function saveBookingRecord(pass) {
   if (!pass) return [];
+  let ownerEmail = String(pass.userEmail || pass.email || "").trim().toLowerCase();
+  if (!ownerEmail) {
+    try {
+      const p = JSON.parse(localStorage.getItem("ibs_user_profile") || "null");
+      const s = JSON.parse(localStorage.getItem("ib_pure_user_session_v1") || "null");
+      ownerEmail = String(p?.email || s?.email || "").trim().toLowerCase();
+    } catch (_) {}
+  }
+  const taggedPass = Object.assign({}, pass, ownerEmail ? { userEmail: ownerEmail } : {});
   const current = loadAllBookings();
-  const next = [pass, ...current.filter((item) => item && item.bookingId !== pass.bookingId)].slice(0, 60);
+  const next = [taggedPass, ...current.filter((item) => item && item.bookingId !== pass.bookingId)].slice(0, 60);
   try {
     localStorage.setItem(IB_ALL_BOOKINGS_KEY, JSON.stringify(next));
   } catch (_) {}
@@ -2843,7 +2886,14 @@ export default function App() {
   React.useEffect(() => {
     applyLockedSeatVisuals(lockedSeatsMap);
     syncZeroPayLabelOnDom(ibRealPaymentEnabled);
-    injectRecentFeedIntoExistingGrid(allBookings);
+    injectRecentFeedIntoExistingGrid(
+      isAdmin
+        ? allBookings
+        : allBookings.filter((b) => {
+            const em = getActiveUserEmailForTickets();
+            return em && String(b?.userEmail || b?.email || "").trim().toLowerCase() === em;
+          })
+    );
       syncNativeProfileAndDrawerState(isAdmin, currentUser);
             runIsolatedUserPageSync(isAdmin, currentUser, setCurrentUser);
     removeSreHealthBadgeEverywhere();
@@ -2851,11 +2901,24 @@ export default function App() {
       sanitizeUserPaymentDisabledNotice(isAdmin);
       suppressDisabledPopupWhenRealPayOn(Boolean(window.__IB_REAL_PAYMENT_ENABLED__));
       sanitizeUserPaymentDisabledNotice(isAdmin);
-      if (allBookings.length > 0) renderTopTicketBannerAboveMovies(allBookings[0], setIbTicketPass);
+      const ownBookings = isAdmin
+        ? allBookings
+        : allBookings.filter((b) => {
+            const em = getActiveUserEmailForTickets();
+            return em && String(b?.userEmail || b?.email || "").trim().toLowerCase() === em;
+          });
+      if (ownBookings.length > 0) renderTopTicketBannerAboveMovies(ownBookings[0], setIbTicketPass);
     const id = setInterval(() => {
       applyLockedSeatVisuals(lockedSeatsMap);
       syncZeroPayLabelOnDom(ibRealPaymentEnabled);
-      injectRecentFeedIntoExistingGrid(allBookings);
+      injectRecentFeedIntoExistingGrid(
+      isAdmin
+        ? allBookings
+        : allBookings.filter((b) => {
+            const em = getActiveUserEmailForTickets();
+            return em && String(b?.userEmail || b?.email || "").trim().toLowerCase() === em;
+          })
+    );
     }, 800);
     return () => clearInterval(id);
   }, [lockedSeatsMap, ibRealPaymentEnabled, allBookings]);
