@@ -179,41 +179,29 @@ function BaseApp() {
   useEffect(() => {
     const applyUserEmailSync = (rawEmail) => {
       try {
-        setSessionSyncTick((t) => t + 1);
         if (new URLSearchParams(window.location.search).get("admin") === "true") return;
-        const em = String(
-          rawEmail ||
-            JSON.parse(localStorage.getItem("ibs_user_profile") || "null")?.email ||
-            JSON.parse(localStorage.getItem("ib_pure_user_session_v1") || "null")?.email ||
-            ""
-        )
-          .trim()
-          .toLowerCase();
+        const signedOut = sessionStorage.getItem("ib_user_signed_out_v1") === "1";
+        const em = signedOut
+          ? ""
+          : String(
+              rawEmail ||
+                JSON.parse(localStorage.getItem("ibs_user_profile") || "null")?.email ||
+                JSON.parse(localStorage.getItem("ib_pure_user_session_v1") || "null")?.email ||
+                ""
+            )
+              .trim()
+              .toLowerCase();
         if (em) {
-          const emailOnly = { email: em };
-          setSavedProfile(emailOnly);
+          setSavedProfile({ email: em });
           setUserEmail(em);
-          document.querySelectorAll("button").forEach((b) => {
-            if (/^log\s*in$/i.test((b.textContent || "").trim())) {
-              b.textContent = "User";
-            }
-          });
-          document.querySelectorAll("input[type=\"email\"]").forEach((inp) => {
-            inp.value = em;
-            inp.dispatchEvent(new Event("input", { bubbles: true }));
-            inp.dispatchEvent(new Event("change", { bubbles: true }));
-          });
         } else {
           setSavedProfile(null);
           setUserEmail("");
           setUserName("");
           setUserPhone("");
-          document.querySelectorAll("button").forEach((b) => {
-            if (/^user$/i.test((b.textContent || "").trim())) {
-              b.textContent = "Log in";
-            }
-          });
+          setShowLoginModal(false);
         }
+        setSessionSyncTick((t) => t + 1);
       } catch (_) {}
     };
 
@@ -1015,7 +1003,11 @@ function BaseApp() {
                         window.google?.accounts?.id?.disableAutoSelect?.();
                       } catch (_) {}
                       try { window.dispatchEvent(new CustomEvent("ib_user_session_changed", { detail: { email: "" } })); } catch (_) {}
-                      window.location.replace(window.location.origin + window.location.pathname);
+                      try {
+                        setShowProfileDrawer(false);
+                        setShowLoginModal(false);
+                        window.dispatchEvent(new CustomEvent("ib_user_session_changed", { detail: { email: "" } }));
+                      } catch (_) {}
                     }}
                     className="px-3.5 py-2 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-500/40 text-rose-200 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
                     title="Sign Out"
@@ -2783,7 +2775,11 @@ function runIsolatedUserPageSync(isAdmin, currentUser, setCurrentUser) {
         });
         saveActiveUser(null);
         if (typeof setCurrentUser === "function") setCurrentUser(null);
-        window.location.replace(window.location.origin + window.location.pathname);
+        try {
+                        setShowProfileDrawer(false);
+                        setShowLoginModal(false);
+                        window.dispatchEvent(new CustomEvent("ib_user_session_changed", { detail: { email: "" } }));
+                      } catch (_) {}
       };
       saveBtn.insertAdjacentElement("afterend", outBtn);
     }
@@ -3044,6 +3040,15 @@ export default function App() {
           setCurrentUser(nextU);
           saveActiveUser(nextU);
           setShowLoginModal(false);
+          try {
+            const emNow = String(u?.email || "").trim().toLowerCase();
+            if (!isAdmin && emNow) {
+              setCurrentUser({ email: emNow });
+              saveActiveUser({ email: emNow });
+              window.dispatchEvent(new CustomEvent("ib_user_session_changed", { detail: { email: emNow } }));
+              if (typeof window.__ibSyncUserSession === "function") window.__ibSyncUserSession(emNow);
+            }
+          } catch (_) {}
           try {
             const emNow = String(u?.email || "").trim().toLowerCase();
             if (!isAdmin && emNow) {
