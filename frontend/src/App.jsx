@@ -2961,7 +2961,7 @@ export default function App() {
       ...ctx,
       amount: !ibRealPaymentEnabled ? "₹0" : (ctx.amount || "₹240")
     };
-    if (!ibRealPaymentEnabled && window.__IB_RUN_ZERO_PAY__) {
+    if (!ibRealPaymentEnabled && (isAdmin || hasActiveNormalUserLogin()) && window.__IB_RUN_ZERO_PAY__) {
       window.__IB_RUN_ZERO_PAY__(merged);
       return;
     }
@@ -2994,7 +2994,7 @@ export default function App() {
         return;
       }
 
-      if (!ibRealPaymentEnabled && window.__IB_RUN_ZERO_PAY__) {
+      if (!ibRealPaymentEnabled && (isAdmin || hasActiveNormalUserLogin()) && window.__IB_RUN_ZERO_PAY__) {
         window.__IB_RUN_ZERO_PAY__(merged);
         return;
       }
@@ -3006,6 +3006,20 @@ export default function App() {
   }, [ibRealPaymentEnabled, isAdmin, currentUser]);
 
   React.useEffect(() => {
+    
+  const hasActiveNormalUserLogin = () => {
+    try {
+      if (new URLSearchParams(window.location.search).get("admin") === "true") return true;
+      if (sessionStorage.getItem("ib_user_signed_out_v1") === "1") return false;
+      const p = JSON.parse(localStorage.getItem("ibs_user_profile") || "null");
+      const s = JSON.parse(localStorage.getItem("ib_pure_user_session_v1") || "null");
+      const em = String((currentUser && currentUser.email) || (p && p.email) || (s && s.email) || "").trim().toLowerCase();
+      return Boolean(em && em.includes("@"));
+    } catch (_) {
+      return false;
+    }
+  };
+
     const onDocClickCapture = async (e) => {
 
       const guestPill = e.target && e.target.closest ? e.target.closest("[data-ib-guest-pill='true']") : null;
@@ -3066,7 +3080,7 @@ export default function App() {
         return;
       }
 
-      if (!isAdmin && !currentUser) {
+      if (!isAdmin && !hasActiveNormalUserLogin()) {
         setPendingCheckoutCtx(ctx);
         setShowLoginModal(true);
         return;
