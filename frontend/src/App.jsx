@@ -2695,6 +2695,20 @@ function syncUserPageInlineAuth() {
       }
     }
 
+    // Show "Profile" when signed in and "Log in" when signed out in top header bar
+    Array.from(document.querySelectorAll("header button, nav button, button")).forEach((b) => {
+      if (!b || b.id === "ib-user-header-signout" || b.id === "ib-user-drawer-signout" || b.id === "ib-user-gmail-signout-btn") return;
+      const r = b.getBoundingClientRect();
+      const txt = (b.innerText || b.textContent || "").trim();
+      if (r.top >= 0 && r.top < 120 && r.right > 450 && r.height >= 26 && r.height <= 64) {
+        if (signedUser && /^log\s*in$/i.test(txt)) {
+          b.textContent = "Profile";
+        } else if (!signedUser && /^profile$/i.test(txt)) {
+          b.textContent = "Log in";
+        }
+      }
+    });
+
     // Place Sign Out button in top header bar ONLY after user logs in
     let headerSignOut = document.getElementById("ib-user-header-signout");
     if (!signedUser) {
