@@ -2975,13 +2975,16 @@ export default function App() {
         onBreakerRecovered={() => setBreakerWaitSeconds(0)}
         currentUser={currentUser}
         onLoginUser={(u) => {
-          try { window.__IB_SIGNED_OUT__ = ""; sessionStorage.removeItem("ib_user_signed_out_v1"); } catch (_) {}
           const em = String(u?.email || "").trim().toLowerCase();
+          try {
+            window.__IB_SIGNED_OUT__ = "";
+            sessionStorage.removeItem("ib_user_signed_out_v1");
+          } catch (_) {}
           if (!isAdmin && em) {
-            const emailOnlyObj = { email: em };
-            setSavedProfile(emailOnlyObj);
-            setUserEmail(em);
-            try { localStorage.setItem("ibs_user_profile", JSON.stringify(emailOnlyObj)); } catch (_) {}
+            try {
+              localStorage.setItem("ibs_user_profile", JSON.stringify({ email: em }));
+              localStorage.setItem("ib_pure_user_session_v1", JSON.stringify({ email: em }));
+            } catch (_) {}
           }
           const nextU = !isAdmin && em ? { email: em } : u;
           setCurrentUser(nextU);
