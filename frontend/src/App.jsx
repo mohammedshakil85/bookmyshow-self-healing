@@ -2861,7 +2861,25 @@ function runIsolatedUserPageSync(isAdmin, currentUser, setCurrentUser) {
 }
 // [IB_ISOLATED_USER_ONLY_END]
 
-export default function App() {
+export default 
+  window.__ibCompleteProviderLogin = window.__ibCompleteProviderLogin || function(providerLabel, contactValue) {
+    try {
+      const cleanVal = String(contactValue || "").trim();
+      const emailOrId = cleanVal.includes("@")
+        ? cleanVal.toLowerCase()
+        : (cleanVal ? cleanVal.replace(/D+/g, "") + "@mobile.instantbook-show.in" : (providerLabel.toLowerCase() + "@instantbook-show.in"));
+      try {
+        window.__IB_SIGNED_OUT__ = "";
+        sessionStorage.removeItem("ib_user_signed_out_v1");
+        localStorage.setItem("ibs_user_profile", JSON.stringify({ email: emailOrId }));
+        localStorage.setItem("ib_pure_user_session_v1", JSON.stringify({ email: emailOrId }));
+      } catch (_) {}
+      window.dispatchEvent(new CustomEvent("ib_user_session_changed", { detail: { email: emailOrId } }));
+      if (typeof window.__ibSyncUserSession === "function") window.__ibSyncUserSession(emailOrId);
+    } catch (_) {}
+  };
+
+function App() {
   
   const isAdmin = React.useMemo(() => {
     try {
