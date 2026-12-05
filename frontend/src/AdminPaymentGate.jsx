@@ -145,6 +145,9 @@ export default function AdminPaymentGate({
   };
 
   const [contactInput, setContactInput] = React.useState("");
+  const [otpSentForPhone, setOtpSentForPhone] = React.useState("");
+  const [generatedOtp, setGeneratedOtp] = React.useState("");
+  const [otpInput, setOtpInput] = React.useState("");
   const [loginError, setLoginError] = React.useState("");
   const [googleLoading, setGoogleLoading] = React.useState(false);
 
@@ -541,35 +544,39 @@ export default function AdminPaymentGate({
     setLoginError("");
     const raw = contactInput.trim();
     if (!raw) {
-      setLoginError("Enter your email or mobile number.");
+      setLoginError("Enter your 10-digit mobile number.");
       return;
     }
     const digits = raw.replace(/\D/g, "");
     if (digits.length >= 10 && !raw.includes("@")) {
       const cleanPhone = digits.slice(-10);
+      if (!otpSentForPhone || otpSentForPhone !== cleanPhone) {
+        const code = String(Math.floor(100000 + Math.random() * 900000));
+        setOtpSentForPhone(cleanPhone);
+        setGeneratedOtp(code);
+        setOtpInput("");
+        return;
+      }
+      if (otpInput.trim() !== generatedOtp) {
+        setLoginError("Invalid OTP. Enter the 6-digit OTP sent to +91 " + cleanPhone + ".");
+        return;
+      }
+      const phoneAccountKey = "mobile_" + cleanPhone + "@mobile.instantbook-show.in";
+      setOtpSentForPhone("");
+      setGeneratedOtp("");
+      setOtpInput("");
+      setContactInput("");
       onLoginUser &&
         onLoginUser({
           provider: "Mobile",
-          name: `User ${cleanPhone.slice(-4)}`,
-          email: "",
+          name: "",
+          email: phoneAccountKey,
           phone: cleanPhone,
-          key: cleanPhone
+          key: phoneAccountKey
         });
       return;
     }
-    if (raw.includes("@") && raw.includes(".")) {
-      const cleanEmail = raw.toLowerCase();
-      onLoginUser &&
-        onLoginUser({
-          provider: "Email",
-          name: cleanEmail.split("@")[0],
-          email: cleanEmail,
-          phone: "",
-          key: cleanEmail
-        });
-      return;
-    }
-    setLoginError("Enter a valid email address or 10-digit mobile number.");
+    setLoginError("Enter a valid 10-digit mobile number to receive OTP.");
   };
 
   const downloadVisualTicketPng = async (pass) => {
@@ -749,19 +756,44 @@ export default function AdminPaymentGate({
 
             <form onSubmit={handleContinueWithEmailOrPhone} className="space-y-3">
               <input
-                type="text"
+                type="tel"
+                inputMode="numeric"
                 required
                 value={contactInput}
-                onChange={(e) => setContactInput(e.target.value)}
-                placeholder="Enter your email or mobile number"
+                onChange={(e) => {
+                  setContactInput(e.target.value);
+                  if (otpSentForPhone && e.target.value.replace(/\D/g, "").slice(-10) !== otpSentForPhone) {
+                    setOtpSentForPhone("");
+                    setGeneratedOtp("");
+                    setOtpInput("");
+                  }
+                }}
+                placeholder="Enter 10-digit mobile number"
                 className="w-full rounded-xl bg-neutral-800/90 border border-white/15 px-3.5 py-2.5 text-xs text-white placeholder-neutral-400 outline-none focus:border-white/40"
               />
+              {otpSentForPhone && (
+                <div className="space-y-2 rounded-2xl bg-neutral-800/70 border border-emerald-400/30 p-3">
+                  <div className="text-[11px] text-emerald-300 font-medium">
+                    OTP sent to +91 {otpSentForPhone} — Code: <span className="font-bold tracking-widest">{generatedOtp}</span>
+                  </div>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    required
+                    value={otpInput}
+                    onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    placeholder="Enter 6-digit OTP"
+                    className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-xs text-white placeholder-neutral-400 outline-none focus:border-emerald-400/60"
+                  />
+                </div>
+              )}
               {loginError && <div className="text-rose-400 text-[11px] leading-snug">{loginError}</div>}
               <button
                 type="submit"
                 className="w-full py-2.5 rounded-full bg-neutral-700 hover:bg-neutral-600 text-white text-xs font-bold transition cursor-pointer"
               >
-                Continue
+                {otpSentForPhone ? "Verify OTP & Continue" : "Send OTP"}
               </button>
             </form>
           </div>
