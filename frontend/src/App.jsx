@@ -947,14 +947,21 @@ function BaseApp() {
                   <button
                     type="button"
                     onClick={() => {
+                      try {
+                        window.__IB_SIGNED_OUT__ = "1";
+                        sessionStorage.setItem("ib_user_signed_out_v1", "1");
+                      } catch (_) {}
                       handleClearProfile();
                       setCurrentUser(null);
                       saveActiveUser(null);
                       try {
-                        localStorage.removeItem("ib_pure_user_session_v1");
-                        sessionStorage.removeItem("ib_pure_user_session_v1");
+                        ["ibs_user_profile", "ib_pure_user_session_v1", "ib_active_user_v1", "ib_google_user", "ib_user_profile", "google_user", "ib_auth_user"].forEach((k) => {
+                          localStorage.removeItem(k);
+                          sessionStorage.removeItem(k);
+                        });
                         window.google?.accounts?.id?.disableAutoSelect?.();
                       } catch (_) {}
+                      window.location.replace(window.location.origin + window.location.pathname);
                     }}
                     className="px-3.5 py-2 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-500/40 text-rose-200 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
                     title="Sign Out"
@@ -2670,6 +2677,7 @@ function syncUserPageInlineAuth() {
 function runIsolatedUserPageSync(isAdmin, currentUser, setCurrentUser) {
   try {
     if (isAdmin || new URLSearchParams(window.location.search).get("admin") === "true") return;
+    if (window.__IB_SIGNED_OUT__ === "1" || sessionStorage.getItem("ib_user_signed_out_v1") === "1") return;
 
     let activeEmail = "";
     try {
@@ -2964,6 +2972,7 @@ export default function App() {
         onBreakerRecovered={() => setBreakerWaitSeconds(0)}
         currentUser={currentUser}
         onLoginUser={(u) => {
+          try { window.__IB_SIGNED_OUT__ = ""; sessionStorage.removeItem("ib_user_signed_out_v1"); } catch (_) {}
           const em = String(u?.email || "").trim().toLowerCase();
           if (!isAdmin && em) {
             const emailOnlyObj = { email: em };
