@@ -1551,10 +1551,19 @@ function loadActiveUser() {
       const rawAdminU = localStorage.getItem(IB_ACTIVE_USER_KEY);
       return rawAdminU ? JSON.parse(rawAdminU) : null;
     }
+    const resetFlag = "ib_fresh_reset_v20261205";
+    if (!localStorage.getItem(resetFlag)) {
+      ["ib_pure_user_session_v1", "ib_active_user_v1", "ib_google_user", "ib_user_profile", "google_user", "ib_auth_user", "user_profile", "logged_in_user", "gis_credential"].forEach((k) => {
+        try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (_) {}
+      });
+      try { window.google?.accounts?.id?.disableAutoSelect?.(); } catch (_) {}
+      localStorage.setItem(resetFlag, "1");
+      return null;
+    }
     const rawUser = localStorage.getItem("ib_pure_user_session_v1");
     if (!rawUser) return null;
     const parsed = JSON.parse(rawUser);
-    return parsed && typeof parsed.email === "string" && parsed.email.includes("@") ? parsed : null;
+    return parsed && typeof parsed.email === "string" && parsed.email.includes("@") ? { email: parsed.email.trim().toLowerCase() } : null;
   } catch (_) {
     return null;
   }
