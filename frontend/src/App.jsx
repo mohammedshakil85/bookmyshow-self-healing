@@ -1567,12 +1567,9 @@ function saveActiveUser(u) {
       else localStorage.removeItem(IB_ACTIVE_USER_KEY);
       return;
     }
-    if (u && typeof u === "object" && String(u.email || "").includes("@")) {
-      const em = String(u.email).trim().toLowerCase();
-      const derived = typeof deriveNameFromEmailPrefix === "function" ? deriveNameFromEmailPrefix(em) : "";
-      const cleanName = derived || String(u.name || "").replace(/\d+/g, "").trim() || em.split("@")[0];
-      const pureUser = { email: em, name: cleanName, phone: String(u.phone || "").trim() };
-      localStorage.setItem("ib_pure_user_session_v1", JSON.stringify(pureUser));
+    const em = String(u?.email || u || "").trim().toLowerCase();
+    if (em && em.includes("@")) {
+      localStorage.setItem("ib_pure_user_session_v1", JSON.stringify({ email: em }));
     } else {
       localStorage.removeItem("ib_pure_user_session_v1");
       sessionStorage.removeItem("ib_pure_user_session_v1");
@@ -2054,33 +2051,8 @@ function removeSreHealthBadgeEverywhere() {
 }
 
 
-function deriveNameFromEmailPrefix(emailStr) {
-  try {
-    const raw = String(emailStr || "").trim().toLowerCase();
-    if (!raw || !raw.includes("@")) return "";
-    let prefix = raw.split("@")[0].replace(/\d+/g, " ").replace(/[._-]+/g, " ").replace(/[^a-z\s]/gi, " ").trim();
-    if (!prefix) return "";
-    if (!prefix.includes(" ") && prefix.length >= 10) {
-      const commonSplits = ["mohammed", "muhammad", "mohamed", "shakil", "kumar", "raj", "arun", "vijay", "ajith", "surya", "karthik", "praveen", "santhosh", "deepak", "vignesh", "manoj", "midhun", "mithran", "saran"];
-      for (const word of commonSplits) {
-        const idx = prefix.indexOf(word);
-        if (idx === 0 && prefix.length > word.length) {
-          prefix = prefix.slice(0, word.length) + " " + prefix.slice(word.length);
-          break;
-        } else if (idx > 0) {
-          prefix = prefix.slice(0, idx) + " " + prefix.slice(idx);
-          break;
-        }
-      }
-    }
-    return prefix
-      .split(/\s+/)
-      .filter(Boolean)
-      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(" ");
-  } catch (_) {
-    return "";
-  }
+function deriveNameFromEmailPrefix(_emailStr) {
+  return "";
 }
 
 function installUserGoogleSignInInterceptor() {
@@ -2092,7 +2064,7 @@ function installUserGoogleSignInInterceptor() {
     if (new URLSearchParams(window.location.search).get("admin") === "true") return;
     const cleanEmail = String(email || "").trim().toLowerCase();
     if (!cleanEmail || !cleanEmail.includes("@")) return;
-    const derivedName = (typeof deriveNameFromEmailPrefix === "function" ? deriveNameFromEmailPrefix(cleanEmail) : "") || cleanEmail.split("@")[0];
+    const derivedName = (typeof deriveNameFromEmailPrefix === "function" ? "" : "") || cleanEmail.split("@")[0];
     const profileObj = { name: derivedName, email: cleanEmail };
     try {
       localStorage.setItem("ib_pure_user_session_v1", JSON.stringify(profileObj));
@@ -2165,7 +2137,7 @@ function syncGoogleUserProfileFromAuth(isAdmin) {
     }
 
     if (!foundEmail) return;
-    const generatedName = deriveNameFromEmailPrefix(foundEmail);
+    const generatedName = "";
 
     for (const inp of Array.from(document.querySelectorAll("input, textarea"))) {
       if (!inp) continue;
@@ -2661,72 +2633,49 @@ function runIsolatedUserPageSync(isAdmin, currentUser, setCurrentUser) {
   try {
     if (isAdmin || new URLSearchParams(window.location.search).get("admin") === "true") return;
 
-    // Remove any legacy shared user keys on non-admin page so old admin/test data never leaks into user view
     ["ib_active_user_v1", "ib_google_user", "ib_user_profile", "google_user", "ib_auth_user", "ib_active_user"].forEach((legacyKey) => {
       try { localStorage.removeItem(legacyKey); } catch (_) {}
     });
 
-    const userEmail = String(currentUser?.email || "").trim().toLowerCase();
-    const userName =
-      (userEmail && typeof deriveNameFromEmailPrefix === "function" ? deriveNameFromEmailPrefix(userEmail) : "") ||
-      String(currentUser?.name || "").replace(/\d+/g, "").trim();
-
-    // Hide any stray top-right numeric counter pills (like red "1") on user page
-    for (const btn of Array.from(document.querySelectorAll("header button, nav button, button"))) {
-      if (!btn || btn.offsetParent === null) continue;
-      const r = btn.getBoundingClientRect();
-      if (r.top < 0 || r.top > 72 || r.left < window.innerWidth * 0.65) continue;
-      const txt = (btn.innerText || "").trim();
-      if (/^\d+$/.test(txt)) {
-        btn.style.setProperty("display", "none", "important");
-      }
-    }
-
-    // Remove any floating top-bar Sign Out button
-    const oldTopSignOut = document.getElementById("ib-user-gmail-signout-host");
-    if (oldTopSignOut) oldTopSignOut.remove();
-    const oldHeaderSignOut = document.getElementById("ib-user-header-signout");
-    if (oldHeaderSignOut) oldHeaderSignOut.remove();
-
-    const drawerSignOutId = "ib-isolated-user-signout-btn";
-    const existingDrawerSignOut = document.getElementById(drawerSignOutId);
-
-    if (!userEmail) {
-      if (existingDrawerSignOut) existingDrawerSignOut.remove();
-      return;
-    }
-
-    // Fill open user profile drawer inputs with signed-in user's clean name & email
-    const setReactInput = (el, val) => {
-      try {
-        const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-        const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
-        if (setter) setter.call(el, val);
-        else el.value = val;
-        el.dispatchEvent(new Event("input", { bubbles: true }));
-        el.dispatchEvent(new Event("change", { bubbles: true }));
-      } catch (_) {}
-    };
-
-    for (const inp of Array.from(document.querySelectorAll("input"))) {
-      if (!inp || inp.offsetParent === null) continue;
+    const emailInput = Array.from(document.querySelectorAll("input")).find((inp) => {
+      if (!inp || inp.offsetParent === null) return false;
       const t = (inp.getAttribute("type") || "").toLowerCase();
       const p = (inp.getAttribute("placeholder") || "").toLowerCase();
       const wrap = (inp.parentElement?.innerText || "").toLowerCase();
-      const meta = `${t} ${p} ${wrap}`;
-      if (/search|city|movie|cinema|upi|mobile|phone/i.test(meta) && !/email|gmail/i.test(meta)) continue;
-      if (t === "email" || /email|you@example\.com/i.test(meta)) {
-        if (inp.value !== userEmail) setReactInput(inp, userEmail);
-      } else if (/full name|enter your name/i.test(meta) && userName) {
-        if (inp.value !== userName) setReactInput(inp, userName);
-      }
+      return t === "email" || /email|you@example\.com/i.test(t + " " + p + " " + wrap);
+    });
+
+    const typedEmail = String(emailInput?.value || "").trim().toLowerCase();
+    let activeEmail = String(currentUser?.email || "").trim().toLowerCase();
+
+    if (!activeEmail && typedEmail && typedEmail.includes("@")) {
+      activeEmail = typedEmail;
+      saveActiveUser({ email: activeEmail });
+      if (typeof setCurrentUser === "function") setCurrentUser({ email: activeEmail });
     }
 
-    // Add Sign Out button inside open user drawer right below Save Profile
+    const drawerSignOutId = "ib-isolated-user-signout-btn";
+    const existingSignOut = document.getElementById(drawerSignOutId);
+
+    // Sign Out button ONLY after login (when activeEmail exists)
+    if (!activeEmail || !activeEmail.includes("@")) {
+      if (existingSignOut) existingSignOut.remove();
+      return;
+    }
+
+    if (emailInput && emailInput.value !== activeEmail) {
+      const proto = HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+      if (setter) setter.call(emailInput, activeEmail);
+      else emailInput.value = activeEmail;
+      emailInput.dispatchEvent(new Event("input", { bubbles: true }));
+      emailInput.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
     const saveBtn = Array.from(document.querySelectorAll("button")).find((b) =>
       /^save profile$/i.test((b.innerText || b.textContent || "").trim())
     );
-    if (saveBtn && !existingDrawerSignOut) {
+    if (saveBtn && !existingSignOut) {
       const outBtn = document.createElement("button");
       outBtn.type = "button";
       outBtn.id = drawerSignOutId;
@@ -2739,7 +2688,7 @@ function runIsolatedUserPageSync(isAdmin, currentUser, setCurrentUser) {
         try {
           if (window.google?.accounts?.id) {
             window.google.accounts.id.disableAutoSelect?.();
-            if (userEmail) window.google.accounts.id.revoke?.(userEmail, () => {});
+            window.google.accounts.id.revoke?.(activeEmail, () => {});
           }
         } catch (_) {}
         saveActiveUser(null);
@@ -2991,7 +2940,7 @@ export default function App() {
         currentUser={currentUser}
         onLoginUser={(u) => {
           const em = String(u?.email || "").trim().toLowerCase();
-          const cleanNm = (!isAdmin && em && typeof deriveNameFromEmailPrefix === "function" ? deriveNameFromEmailPrefix(em) : "") || String(u?.name || "").trim() || em;
+          const cleanNm = (!isAdmin && em && typeof deriveNameFromEmailPrefix === "function" ? "" : "") || String(u?.name || "").trim() || em;
           const nextU = u && typeof u === "object" ? Object.assign({}, u, { email: em || u.email, name: cleanNm }) : u;
           setCurrentUser(nextU);
           saveActiveUser(nextU);
