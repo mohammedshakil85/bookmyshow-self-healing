@@ -1951,9 +1951,9 @@ function syncNativeProfileAndDrawerState(isAdmin, currentUser) {
         }
       } else if (!isAdmin && currentUser) {
         btn.removeAttribute("data-ib-guest-pill");
-        if (btn.getAttribute("data-ib-user-pill") !== "Profile") {
-          btn.setAttribute("data-ib-user-pill", "Profile");
-          btn.innerHTML = '<span>Profile</span>';
+        if (btn.getAttribute("data-ib-user-pill") !== "Profile-Badge") {
+          btn.setAttribute("data-ib-user-pill", "Profile-Badge");
+          btn.innerHTML = `<span style="display:inline-flex;align-items:center;gap:8px;"><span style="width:24px;height:24px;border-radius:9999px;background:linear-gradient(135deg,#f43f5e,#8b5cf6);color:#ffffff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 2px 8px rgba(139,92,246,0.35);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="7" r="4"/></svg></span><span>Profile</span></span>`;
         }
       }
     }
@@ -2693,17 +2693,21 @@ function syncUserPageInlineAuth() {
       }
     }
 
-    // Show "Profile" when signed in and "Log in" when signed out in top header bar
+    // Show "Profile" with gradient user icon when signed in and "Log in" when signed out
     Array.from(document.querySelectorAll("header button, nav button, button")).forEach((b) => {
       if (!b || b.id === "ib-user-header-signout" || b.id === "ib-user-drawer-signout" || b.id === "ib-user-gmail-signout-btn") return;
       const r = b.getBoundingClientRect();
       const txt = (b.innerText || b.textContent || "").trim();
       if (r.top >= 0 && r.top < 150 && txt.length > 0 && txt.length <= 24 && !/search|cities|all|turn payment|admin:/i.test(txt)) {
-        if (signedUser && (/^logs*in$/i.test(txt) || /^user$/i.test(txt) || b.dataset.ibAuthBtn === "1")) {
+        if (signedUser && (/^log\s*in$/i.test(txt) || /^user$/i.test(txt) || /^profile$/i.test(txt) || b.dataset.ibAuthBtn === "1")) {
           b.dataset.ibAuthBtn = "1";
-          if (b.textContent !== "Profile") b.textContent = "Profile";
+          if (b.getAttribute("data-ib-styled-profile") !== "1") {
+            b.setAttribute("data-ib-styled-profile", "1");
+            b.innerHTML = `<span style="display:inline-flex;align-items:center;gap:8px;"><span style="width:24px;height:24px;border-radius:9999px;background:linear-gradient(135deg,#f43f5e,#8b5cf6);color:#ffffff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 2px 8px rgba(139,92,246,0.35);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="7" r="4"/></svg></span><span>Profile</span></span>`;
+          }
         } else if (!signedUser && (/^profile$/i.test(txt) || b.dataset.ibAuthBtn === "1")) {
           b.dataset.ibAuthBtn = "1";
+          b.removeAttribute("data-ib-styled-profile");
           if (b.textContent !== "Log in") b.textContent = "Log in";
         }
       }
