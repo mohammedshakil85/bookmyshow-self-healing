@@ -473,12 +473,30 @@ export default function AdminPaymentGate({
             return;
           }
           try {
+            let profile = {};
             const res = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
               headers: { Authorization: `Bearer ${tokenResponse.access_token}` }
             });
-            const profile = await res.json();
+            if (res.ok) {
+              profile = await res.json();
+            }
+            if (!profile.email && tokenResponse.id_token) {
+              try {
+                const parts = String(tokenResponse.id_token).split(".");
+                if (parts.length >= 2) {
+                  const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+                  const jsonStr = decodeURIComponent(
+                    atob(b64)
+                      .split("")
+                      .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
+                      .join("")
+                  );
+                  profile = Object.assign({}, profile, JSON.parse(jsonStr));
+                }
+              } catch (_) {}
+            }
             const email = String(profile.email || "").trim().toLowerCase();
-            const name = String(profile.name || (email ? email.split("@")[0] : "Google User")).trim();
+            const name = String(profile.name || "").trim();
             setGoogleLoading(false);
             if (!email) {
               setLoginError("Could not read Google account email.");
