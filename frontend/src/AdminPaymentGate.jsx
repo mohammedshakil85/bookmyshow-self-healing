@@ -474,24 +474,20 @@ export default function AdminPaymentGate({
           }
           try {
             let profile = {};
+            let userinfoStatus = 0;
             const res = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
               headers: { Authorization: `Bearer ${tokenResponse.access_token}` }
             });
+            userinfoStatus = res.status;
             if (res.ok) {
               profile = await res.json();
             }
-            if (!profile.email && tokenResponse.id_token) {
+            if (!profile.email) {
               try {
-                const parts = String(tokenResponse.id_token).split(".");
-                if (parts.length >= 2) {
-                  const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-                  const jsonStr = decodeURIComponent(
-                    atob(b64)
-                      .split("")
-                      .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
-                      .join("")
-                  );
-                  profile = Object.assign({}, profile, JSON.parse(jsonStr));
+                const tiRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(tokenResponse.access_token)}`);
+                if (tiRes.ok) {
+                  const tiData = await tiRes.json();
+                  profile = Object.assign({}, profile, tiData);
                 }
               } catch (_) {}
             }
@@ -499,7 +495,7 @@ export default function AdminPaymentGate({
             const name = String(profile.name || "").trim();
             setGoogleLoading(false);
             if (!email) {
-              setLoginError("Could not read Google account email.");
+              setLoginError(userinfoStatus ? `Could not read Google account email (status ${userinfoStatus}).` : "Could not read Google account email.");
               return;
             }
             onLoginUser &&
@@ -511,9 +507,9 @@ export default function AdminPaymentGate({
                 phone: "",
                 key: email
               });
-          } catch (_) {
+          } catch (err) {
             setGoogleLoading(false);
-            setLoginError("Failed to fetch Google profile.");
+            setLoginError(err && err.message ? `Failed to fetch Google profile: ${err.message}` : "Failed to fetch Google profile.");
           }
         },
         error_callback: () => {
