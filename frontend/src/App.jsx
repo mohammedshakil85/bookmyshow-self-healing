@@ -2698,13 +2698,13 @@ function syncUserPageInlineAuth() {
       if (!b || b.id === "ib-user-header-signout" || b.id === "ib-user-drawer-signout" || b.id === "ib-user-gmail-signout-btn") return;
       const r = b.getBoundingClientRect();
       const txt = (b.innerText || b.textContent || "").trim();
-      if (r.top >= 0 && r.top < 120 && r.height >= 24 && r.height <= 68 && txt.length <= 28 && !/search|cities|all/i.test(txt)) {
+      if (r.top >= 0 && r.top < 150 && txt.length > 0 && txt.length <= 24 && !/search|cities|all|turn payment|admin:/i.test(txt)) {
         if (signedUser && (/^logs*in$/i.test(txt) || /^user$/i.test(txt) || b.dataset.ibAuthBtn === "1")) {
           b.dataset.ibAuthBtn = "1";
-          if (txt !== "Profile") b.textContent = "Profile";
+          if (b.textContent !== "Profile") b.textContent = "Profile";
         } else if (!signedUser && (/^profile$/i.test(txt) || b.dataset.ibAuthBtn === "1")) {
           b.dataset.ibAuthBtn = "1";
-          if (txt !== "Log in") b.textContent = "Log in";
+          if (b.textContent !== "Log in") b.textContent = "Log in";
         }
       }
     });
