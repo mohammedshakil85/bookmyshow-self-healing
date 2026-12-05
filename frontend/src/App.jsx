@@ -943,14 +943,24 @@ function BaseApp() {
                 >
                   Save Profile
                 </button>
-                {savedProfile && (
+                {!isAdmin && Boolean(savedProfile?.email || currentUser?.email) && (
                   <button
                     type="button"
-                    onClick={handleClearProfile}
-                    className="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-semibold flex items-center gap-1"
-                    title="Clear Saved Profile"
+                    onClick={() => {
+                      handleClearProfile();
+                      setCurrentUser(null);
+                      saveActiveUser(null);
+                      try {
+                        localStorage.removeItem("ib_pure_user_session_v1");
+                        sessionStorage.removeItem("ib_pure_user_session_v1");
+                        window.google?.accounts?.id?.disableAutoSelect?.();
+                      } catch (_) {}
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-500/40 text-rose-200 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+                    title="Sign Out"
                   >
                     <LogOut className="w-3.5 h-3.5" />
+                    <span>Sign Out</span>
                   </button>
                 )}
               </div>
