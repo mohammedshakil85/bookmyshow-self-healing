@@ -1,3 +1,25 @@
+
+import { initializeApp, getApps, getApp } from "firebase/app";
+import { getAuth, RecaptchaVerifier, signInWithPhoneNumber } from "firebase/auth";
+
+const IB_FIREBASE_CONFIG = {
+  apiKey: (typeof import.meta !== "undefined" && import.meta.env && import.meta.env.VITE_FIREBASE_API_KEY) || "AIzaSyA8yIr0aUHiZOTqnki7Oc1X9eQFUEZibUg",
+  authDomain: (typeof import.meta !== "undefined" && import.meta.env && import.meta.env.VITE_FIREBASE_AUTH_DOMAIN) || "instantbook-show-98080.firebaseapp.com",
+  projectId: (typeof import.meta !== "undefined" && import.meta.env && import.meta.env.VITE_FIREBASE_PROJECT_ID) || "instantbook-show-98080",
+  storageBucket: (typeof import.meta !== "undefined" && import.meta.env && import.meta.env.VITE_FIREBASE_STORAGE_BUCKET) || "instantbook-show-98080.firebasestorage.app",
+  messagingSenderId: (typeof import.meta !== "undefined" && import.meta.env && import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID) || "239072726321",
+  appId: (typeof import.meta !== "undefined" && import.meta.env && import.meta.env.VITE_FIREBASE_APP_ID) || "1:239072726321:web:5b53e291b4dffe40ea7410"
+};
+
+function getIbFirebaseAuth() {
+  try {
+    const app = getApps().length ? getApp() : initializeApp(IB_FIREBASE_CONFIG);
+    return getAuth(app);
+  } catch (_) {
+    return null;
+  }
+}
+
 ﻿import React from "react";
 import QRCode from "qrcode";
 
@@ -539,31 +561,63 @@ export default function AdminPaymentGate({
     onLoginUser && onLoginUser(appleAccount);
   };
 
-  const handleContinueWithEmailOrPhone = (e) => {
+  const handleContinueWithEmailOrPhone = async (e) => {
     e.preventDefault();
     setLoginError("");
     const raw = contactInput.trim();
-    if (!raw) {
-      setLoginError("Enter your 10-digit mobile number.");
+    const digits = raw.replace(/\D/g, "");
+    const cleanPhone = digits.length >= 10 && !raw.includes("@") ? digits.slice(-10) : "";
+    if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+      setLoginError("Enter a valid 10-digit mobile number to receive real SMS OTP.");
       return;
     }
-    const digits = raw.replace(/\D/g, "");
-    if (digits.length >= 10 && !raw.includes("@")) {
-      const cleanPhone = digits.slice(-10);
-      if (!otpSentForPhone || otpSentForPhone !== cleanPhone) {
-        const code = String(Math.floor(100000 + Math.random() * 900000));
+
+    setOtpBusy(true);
+    try {
+      const auth = getIbFirebaseAuth();
+      if (!auth) {
+        setLoginError("Firebase Auth could not initialize.");
+        return;
+      }
+
+      if (!otpSentForPhone || otpSentForPhone !== cleanPhone || !otpConfirmationRef.current) {
+        let hostEl = document.getElementById("ib-firebase-recaptcha-container");
+        if (!hostEl) {
+          hostEl = document.createElement("div");
+          hostEl.id = "ib-firebase-recaptcha-container";
+          document.body.appendChild(hostEl);
+        }
+        if (recaptchaVerifierRef.current) {
+          try {
+            recaptchaVerifierRef.current.clear();
+          } catch (_) {}
+          recaptchaVerifierRef.current = null;
+        }
+        recaptchaVerifierRef.current = new RecaptchaVerifier(auth, hostEl, {
+          size: "invisible"
+        });
+
+        const sendPromise = signInWithPhoneNumber(auth, "+91" + cleanPhone, recaptchaVerifierRef.current);
+        const timeoutPromise = new Promise((_, reject) =>
+          setTimeout(() => reject(new Error("SMS request timed out. Check network/adblocker and try Send OTP again.")), 20000)
+        );
+        const confirmation = await Promise.race([sendPromise, timeoutPromise]);
+        otpConfirmationRef.current = confirmation;
         setOtpSentForPhone(cleanPhone);
-        setGeneratedOtp(code);
         setOtpInput("");
         return;
       }
-      if (otpInput.trim() !== generatedOtp) {
-        setLoginError("Invalid OTP. Enter the 6-digit OTP sent to +91 " + cleanPhone + ".");
+
+      const code = otpInput.trim();
+      if (!/^\d{4,8}$/.test(code)) {
+        setLoginError("Enter the OTP sent via SMS to +91 " + cleanPhone + ".");
         return;
       }
+
+      await otpConfirmationRef.current.confirm(code);
       const phoneAccountKey = "mobile_" + cleanPhone + "@mobile.instantbook-show.in";
+      otpConfirmationRef.current = null;
       setOtpSentForPhone("");
-      setGeneratedOtp("");
       setOtpInput("");
       setContactInput("");
       onLoginUser &&
@@ -574,9 +628,17 @@ export default function AdminPaymentGate({
           phone: cleanPhone,
           key: phoneAccountKey
         });
-      return;
+    } catch (err) {
+      if (recaptchaVerifierRef.current) {
+        try {
+          recaptchaVerifierRef.current.clear();
+        } catch (_) {}
+        recaptchaVerifierRef.current = null;
+      }
+      setLoginError((err && err.message) || "SMS OTP verification failed. Check Firebase Phone Auth & domain settings.");
+    } finally {
+      setOtpBusy(false);
     }
-    setLoginError("Enter a valid 10-digit mobile number to receive OTP.");
   };
 
   const downloadVisualTicketPng = async (pass) => {
