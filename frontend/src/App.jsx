@@ -762,10 +762,10 @@ function BaseApp() {
               title="My Profile & Stored Tickets"
             >
               <div className="w-6 h-6 rounded-full bg-gradient-to-br from-rose-500 to-indigo-600 flex items-center justify-center text-xs font-bold text-white">
-                {savedProfile?.name ? savedProfile.name.charAt(0).toUpperCase() : <User className="w-3.5 h-3.5" />}
+                {!isAdmin && savedProfile?.name ? savedProfile.name.charAt(0).toUpperCase() : <User className="w-3.5 h-3.5" />}
               </div>
               <span className="hidden sm:inline text-xs font-semibold text-zinc-200 max-w-[90px] truncate">
-                {savedProfile?.name || "Profile"}
+                {isAdmin ? "Profile" : (savedProfile?.name || "Profile")}
               </span>
               {myBookings.length > 0 && (
                 <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-rose-600 text-white">
