@@ -143,7 +143,26 @@ function BaseApp() {
 
   // Persistent User Profile & Ticket Wallet stored in Profile Icon Drawer
   const [savedProfile, setSavedProfile] = useState(() =>
-    JSON.parse(localStorage.getItem("ibs_user_profile") || "null")
+    (() => {
+      try {
+        if (new URLSearchParams(window.location.search).get("admin") === "true") {
+          return JSON.parse(localStorage.getItem("ibs_user_profile") || "null");
+        }
+        if (!localStorage.getItem("ib_fresh_start_2026_12_05")) {
+          ["ibs_user_profile", "ib_pure_user_session_v1", "ib_active_user_v1", "ib_google_user", "ib_user_profile", "google_user", "ib_auth_user"].forEach((k) => {
+            try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (_) {}
+          });
+          localStorage.setItem("ib_fresh_start_2026_12_05", "1");
+          return null;
+        }
+        const raw = localStorage.getItem("ibs_user_profile");
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        return parsed && parsed.email ? { email: String(parsed.email).trim().toLowerCase() } : null;
+      } catch (_) {
+        return null;
+      }
+    })()
   );
   const [myTicketIds, setMyTicketIds] = useState(() =>
     JSON.parse(localStorage.getItem("ibs_my_tickets") || "[]")
@@ -2642,44 +2661,28 @@ function runIsolatedUserPageSync(isAdmin, currentUser, setCurrentUser) {
   try {
     if (isAdmin || new URLSearchParams(window.location.search).get("admin") === "true") return;
 
-    ["ib_active_user_v1", "ib_google_user", "ib_user_profile", "google_user", "ib_auth_user", "ib_active_user"].forEach((legacyKey) => {
-      try { localStorage.removeItem(legacyKey); } catch (_) {}
-    });
-
-    const emailInput = Array.from(document.querySelectorAll("input")).find((inp) => {
-      if (!inp || inp.offsetParent === null) return false;
-      const t = (inp.getAttribute("type") || "").toLowerCase();
-      const p = (inp.getAttribute("placeholder") || "").toLowerCase();
-      const wrap = (inp.parentElement?.innerText || "").toLowerCase();
-      return t === "email" || /email|you@example\.com/i.test(t + " " + p + " " + wrap);
-    });
-
-    const typedEmail = String(emailInput?.value || "").trim().toLowerCase();
-    let activeEmail = String(currentUser?.email || "").trim().toLowerCase();
-
-    if (!activeEmail && typedEmail && typedEmail.includes("@")) {
-      activeEmail = typedEmail;
-      saveActiveUser({ email: activeEmail });
-      if (typeof setCurrentUser === "function") setCurrentUser({ email: activeEmail });
+    let activeEmail = "";
+    try {
+      const sp = JSON.parse(localStorage.getItem("ibs_user_profile") || "null");
+      if (sp && sp.email) activeEmail = String(sp.email).trim().toLowerCase();
+    } catch (_) {}
+    if (!activeEmail && currentUser?.email) {
+      activeEmail = String(currentUser.email).trim().toLowerCase();
     }
 
     const drawerSignOutId = "ib-isolated-user-signout-btn";
     const existingSignOut = document.getElementById(drawerSignOutId);
 
-    // Show Sign Out ONLY after login (when a valid email session is active)
+    // Show Sign Out ONLY after login (when activeEmail exists)
     if (!activeEmail || !activeEmail.includes("@")) {
       if (existingSignOut) existingSignOut.remove();
       return;
     }
 
-    if (emailInput && emailInput.value !== activeEmail) {
-      const proto = HTMLInputElement.prototype;
-      const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
-      if (setter) setter.call(emailInput, activeEmail);
-      else emailInput.value = activeEmail;
-      emailInput.dispatchEvent(new Event("input", { bubbles: true }));
-      emailInput.dispatchEvent(new Event("change", { bubbles: true }));
-    }
+    try {
+      localStorage.setItem("ibs_user_profile", JSON.stringify({ email: activeEmail }));
+      localStorage.setItem("ib_pure_user_session_v1", JSON.stringify({ email: activeEmail }));
+    } catch (_) {}
 
     const saveBtn = Array.from(document.querySelectorAll("button")).find((b) =>
       /^save profile$/i.test((b.innerText || b.textContent || "").trim())
@@ -2700,6 +2703,9 @@ function runIsolatedUserPageSync(isAdmin, currentUser, setCurrentUser) {
             window.google.accounts.id.revoke?.(activeEmail, () => {});
           }
         } catch (_) {}
+        ["ibs_user_profile", "ib_pure_user_session_v1", "ib_active_user_v1", "ib_google_user", "ib_user_profile", "google_user", "ib_auth_user"].forEach((k) => {
+          try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (_) {}
+        });
         saveActiveUser(null);
         if (typeof setCurrentUser === "function") setCurrentUser(null);
         window.location.replace(window.location.origin + window.location.pathname);
@@ -2949,6 +2955,12 @@ export default function App() {
         currentUser={currentUser}
         onLoginUser={(u) => {
           const em = String(u?.email || "").trim().toLowerCase();
+          if (!isAdmin && em) {
+            const emailOnlyObj = { email: em };
+            setSavedProfile(emailOnlyObj);
+            setUserEmail(em);
+            try { localStorage.setItem("ibs_user_profile", JSON.stringify(emailOnlyObj)); } catch (_) {}
+          }
           const nextU = !isAdmin && em ? { email: em } : u;
           setCurrentUser(nextU);
           saveActiveUser(nextU);
