@@ -167,6 +167,7 @@ function BaseApp() {
   const [myTicketIds, setMyTicketIds] = useState(() =>
     JSON.parse(localStorage.getItem("ibs_my_tickets") || "[]")
   );
+  const [, setSessionSyncTick] = useState(0);
 
   const selectedSeatsRef = useRef(selectedSeats);
   const seatSectionRef = useRef(null);
@@ -178,6 +179,7 @@ function BaseApp() {
   useEffect(() => {
     const applyUserEmailSync = (rawEmail) => {
       try {
+        setSessionSyncTick((t) => t + 1);
         if (new URLSearchParams(window.location.search).get("admin") === "true") return;
         const em = String(
           rawEmail ||
