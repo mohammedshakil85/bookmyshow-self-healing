@@ -1951,11 +1951,9 @@ function syncNativeProfileAndDrawerState(isAdmin, currentUser) {
         }
       } else if (!isAdmin && currentUser) {
         btn.removeAttribute("data-ib-guest-pill");
-        const initial = String(currentUser.name || "U").trim().charAt(0).toUpperCase() || "U";
-        const shortName = String(currentUser.name || "User").trim().slice(0, 18);
-        if (btn.getAttribute("data-ib-user-pill") !== shortName) {
-          btn.setAttribute("data-ib-user-pill", shortName);
-          btn.innerHTML = '<span style="display:inline-flex;align-items:center;gap:6px;"><span style="width:22px;height:22px;border-radius:9999px;background:#4f46e5;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;">' + escapeHtmlSimple(initial) + '</span><span>' + escapeHtmlSimple(shortName) + '</span></span>';
+        if (btn.getAttribute("data-ib-user-pill") !== "Profile") {
+          btn.setAttribute("data-ib-user-pill", "Profile");
+          btn.innerHTML = '<span>Profile</span>';
         }
       }
     }
