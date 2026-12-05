@@ -506,15 +506,18 @@ function BaseApp() {
         return;
       }
 
-      // Auto-save user profile & ticket into Profile Drawer
-      const profileSnapshot = {
-        name: userName.trim(),
-        email: userEmail.trim(),
-        phone: userPhone.trim(),
-        city: selectedCity,
-      };
-      setSavedProfile(profileSnapshot);
-      localStorage.setItem("ibs_user_profile", JSON.stringify(profileSnapshot));
+      // Auto-save user profile & ticket into Profile Drawer ONLY for normal users (never overwrite Admin Mode)
+      const isAdminBookingCtx = Boolean(isAdmin) || new URLSearchParams(window.location.search).get("admin") === "true";
+      if (!isAdminBookingCtx) {
+        const profileSnapshot = {
+          name: userName.trim(),
+          email: userEmail.trim(),
+          phone: userPhone.trim(),
+          city: selectedCity,
+        };
+        setSavedProfile(profileSnapshot);
+        localStorage.setItem("ibs_user_profile", JSON.stringify(profileSnapshot));
+      }
 
       setLatestTicket(bookData);
       selectedSeatsRef.current = [];
