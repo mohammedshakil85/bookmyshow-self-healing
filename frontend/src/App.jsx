@@ -961,14 +961,14 @@ function BaseApp() {
             <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-full bg-gradient-to-br from-rose-500 to-indigo-600 flex items-center justify-center text-base font-black text-white">
-                  {savedProfile?.name ? savedProfile.name.charAt(0).toUpperCase() : <User className="w-5 h-5" />}
+                  {isAdmin ? "M" : (savedProfile?.name ? savedProfile.name.charAt(0).toUpperCase() : <User className="w-5 h-5" />)}
                 </div>
                 <div>
                   <h3 className="font-extrabold text-sm text-white">
-                    {savedProfile?.name || "Guest Movie Buff"}
+                    {isAdmin ? "Mohammed Shakil" : (savedProfile?.name || "Guest Movie Buff")}
                   </h3>
                   <p className="text-[11px] text-zinc-400">
-                    {savedProfile?.email || "Save your details for 1-click checkout"}
+                    {isAdmin ? "mohammedshakil8584@gmail.com" : (savedProfile?.email || "Save your details for 1-click checkout")}
                   </p>
                 </div>
               </div>
