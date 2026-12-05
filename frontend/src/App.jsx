@@ -2990,6 +2990,14 @@ export default function App() {
           setCurrentUser(nextU);
           saveActiveUser(nextU);
           setShowLoginModal(false);
+          try {
+            const emNow = String(u?.email || "").trim().toLowerCase();
+            if (!isAdmin && emNow) {
+              setUserEmail(emNow);
+              setSavedProfile({ email: emNow });
+              window.dispatchEvent(new CustomEvent("ib_user_session_changed", { detail: { email: emNow } }));
+            }
+          } catch (_) {}
           if (pendingCheckoutCtx) {
             const nextCtx = pendingCheckoutCtx;
             setPendingCheckoutCtx(null);
