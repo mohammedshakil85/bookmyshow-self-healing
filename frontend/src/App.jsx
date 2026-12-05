@@ -192,6 +192,16 @@ function BaseApp() {
           setSavedProfile(emailOnly);
           setUserEmail(em);
           setCurrentUser(emailOnly);
+          document.querySelectorAll("button").forEach((b) => {
+            if (/^log\s*in$/i.test((b.textContent || "").trim())) {
+              b.textContent = "User";
+            }
+          });
+          document.querySelectorAll("input[type=\"email\"]").forEach((inp) => {
+            inp.value = em;
+            inp.dispatchEvent(new Event("input", { bubbles: true }));
+            inp.dispatchEvent(new Event("change", { bubbles: true }));
+          });
         } else {
           setSavedProfile(null);
           setUserEmail("");
