@@ -191,7 +191,6 @@ function BaseApp() {
           const emailOnly = { email: em };
           setSavedProfile(emailOnly);
           setUserEmail(em);
-          setCurrentUser(emailOnly);
           document.querySelectorAll("button").forEach((b) => {
             if (/^log\s*in$/i.test((b.textContent || "").trim())) {
               b.textContent = "User";
@@ -207,7 +206,11 @@ function BaseApp() {
           setUserEmail("");
           setUserName("");
           setUserPhone("");
-          setCurrentUser(null);
+          document.querySelectorAll("button").forEach((b) => {
+            if (/^user$/i.test((b.textContent || "").trim())) {
+              b.textContent = "Log in";
+            }
+          });
         }
       } catch (_) {}
     };
