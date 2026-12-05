@@ -508,7 +508,7 @@ function BaseApp() {
 
       // Auto-save user profile & ticket into Profile Drawer ONLY for normal users (never overwrite Admin Mode)
       const isAdminBookingCtx = Boolean(isAdmin) || new URLSearchParams(window.location.search).get("admin") === "true";
-      if (!isAdminBookingCtx) {
+      if (!isAdminBookingCtx && new URLSearchParams(window.location.search).get("admin") !== "true") {
         const profileSnapshot = {
           name: userName.trim(),
           email: userEmail.trim(),
@@ -1933,7 +1933,17 @@ function renderTopTicketBannerAboveMovies() {
 }
 
 
+
+function ibIsAdminModeActive() {
+  try {
+    return new URLSearchParams(window.location.search).get("admin") === "true";
+  } catch (_) {
+    return false;
+  }
+}
+
 function syncNativeProfileAndDrawerState(isAdmin, currentUser) {
+  if (ibIsAdminModeActive()) return;
   try {
     // Strictly target ONLY the top navbar profile button (y < 68, right side) — never touch Language filter pills below it
     const allButtons = Array.from(document.querySelectorAll("button"));
