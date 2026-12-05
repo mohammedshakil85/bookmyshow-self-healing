@@ -1583,6 +1583,9 @@ function lockBookedSeatsInStore(title, seatsCsv) {
 
 function loadActiveUser() {
   try {
+    if (new URLSearchParams(window.location.search).get("admin") !== "true" && (window.__IB_SIGNED_OUT__ === "1" || sessionStorage.getItem("ib_user_signed_out_v1") === "1")) {
+      return null;
+    }
     if (new URLSearchParams(window.location.search).get("admin") === "true") {
       const rawAdminU = localStorage.getItem(IB_ACTIVE_USER_KEY);
       return rawAdminU ? JSON.parse(rawAdminU) : null;
