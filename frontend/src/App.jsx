@@ -951,7 +951,9 @@ function BaseApp() {
       )}
 
       {/* Right Profile Icon Drawer (Stores User Info + Booked Ticket Wallet) */}
-      {profileOpen && (
+      {profileOpen && (() => {
+        try {
+          return (
         <div className="fixed inset-0 z-50 flex justify-end">
           <div
             className="fixed inset-0 bg-black/70"
@@ -1052,7 +1054,22 @@ function BaseApp() {
                     <LogOut className="w-3.5 h-3.5" />
                     <span>Sign Out</span>
                   </button>
-                )}
+          );
+        } catch (err) {
+          return (
+            <div className="fixed inset-0 z-50 flex justify-end">
+              <div className="fixed inset-0 bg-black/70" onClick={() => setProfileOpen(false)} />
+              <aside className="relative z-50 w-96 max-w-[92vw] bg-zinc-900 border-l border-zinc-800 h-full p-6 overflow-y-auto space-y-4 text-xs text-rose-300">
+                <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
+                  <span className="font-bold text-white">Profile Drawer Error</span>
+                  <button type="button" onClick={() => setProfileOpen(false)} className="px-2 py-1 rounded bg-zinc-800 text-white">Close</button>
+                </div>
+                <pre className="whitespace-pre-wrap break-words bg-zinc-950 p-3 rounded-xl border border-rose-500/30">{String(err && (err.stack || err.message || err))}</pre>
+              </aside>
+            </div>
+          );
+        }
+      })()}
               </div>
             </form>
 
