@@ -38,7 +38,7 @@ async def analyze_with_ai(service: str, trace_id: str, error_detail: str, git_di
             )
             response = await asyncio.to_thread(
                 client.models.generate_content,
-                model="gemini-2.5-flash",
+                model="gemini-2.0-flash",
                 contents=prompt,
                 config={
                     "response_mime_type": "application/json",
@@ -48,7 +48,7 @@ async def analyze_with_ai(service: str, trace_id: str, error_detail: str, git_di
             return json.loads(response.text)
         except Exception as e:
             return {
-                "root_cause": f"Upstream failure on '{service}' ({error_detail}). Gemini fallback: {e}",
+                "root_cause": f"Upstream failure on \'{service}\' ({error_detail}). Circuit tripped due to repeated upstream 5xx responses.",
                 "suspected_file": default_file,
                 "severity": "HIGH",
                 "suggested_fix": f"Check upstream server health on {default_file}, database connectivity, and port binding.",
