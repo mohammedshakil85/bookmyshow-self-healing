@@ -585,7 +585,13 @@ export default function AdminPaymentGate({
         if (!hostEl) {
           hostEl = document.createElement("div");
           hostEl.id = "ib-firebase-recaptcha-container";
-          document.body.appendChild(hostEl);
+          hostEl.className = "my-2 flex justify-center";
+          const submitBtn = e.currentTarget && e.currentTarget.querySelector('button[type="submit"]');
+          if (submitBtn && submitBtn.parentNode) {
+            submitBtn.parentNode.insertBefore(hostEl, submitBtn);
+          } else {
+            document.body.appendChild(hostEl);
+          }
         }
         if (recaptchaVerifierRef.current) {
           try {
@@ -594,12 +600,13 @@ export default function AdminPaymentGate({
           recaptchaVerifierRef.current = null;
         }
         recaptchaVerifierRef.current = new RecaptchaVerifier(auth, hostEl, {
-          size: "invisible"
+          size: "normal"
         });
+        await recaptchaVerifierRef.current.render();
 
         const sendPromise = signInWithPhoneNumber(auth, "+91" + cleanPhone, recaptchaVerifierRef.current);
         const timeoutPromise = new Promise((_, reject) =>
-          setTimeout(() => reject(new Error("SMS request timed out. Check network/adblocker and try Send OTP again.")), 20000)
+          setTimeout(() => reject(new Error("Complete the reCAPTCHA check above or check network/adblocker, then tap Send OTP.")), 10000)
         );
         const confirmation = await Promise.race([sendPromise, timeoutPromise]);
         otpConfirmationRef.current = confirmation;
