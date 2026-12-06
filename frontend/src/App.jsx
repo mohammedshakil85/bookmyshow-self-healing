@@ -1070,24 +1070,24 @@ function BaseApp() {
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {myBookings.map((b) => (
+                  {(Array.isArray(myBookings) ? myBookings.filter(Boolean) : []).map((b) => (
                     <div
                       key={b._id}
                       className="p-3.5 rounded-2xl bg-zinc-950 border border-emerald-500/30 space-y-1.5 text-xs"
                     >
                       <div className="flex items-center justify-between">
                         <span className="font-mono text-[10px] font-bold text-emerald-400">
-                          {b.bookingCode || "CONFIRMED"}
+                          {b?.bookingCode || "CONFIRMED"}
                         </span>
                         <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 font-bold text-[11px]">
-                          ₹{b.amount}
+                          ₹{b?.amount ?? ""}
                         </span>
                       </div>
-                      <p className="font-extrabold text-white text-sm">{b.movieTitle}</p>
-                      <p className="text-zinc-400 text-[11px]">{b.theater}</p>
+                      <p className="font-extrabold text-white text-sm">{b?.movieTitle || ""}</p>
+                      <p className="text-zinc-400 text-[11px]">{b?.theater || ""}</p>
                       <div className="flex items-center justify-between pt-1 border-t border-zinc-800/80 text-[11px]">
                         <span className="text-rose-400 font-bold">Seats: {Array.isArray(b?.seats) ? b.seats.join(", ") : (b?.seats || "")}</span>
-                        <span className="text-zinc-500">{b.paymentMethod}</span>
+                        <span className="text-zinc-500">{b?.paymentMethod || ""}</span>
                       </div>
                     </div>
                   ))}
@@ -1554,15 +1554,15 @@ function BaseApp() {
                 >
                   <div>
                     <p className="font-bold text-white">
-                      {b.movieTitle}{" "}
+                      {b?.movieTitle || ""}{" "}
                       <span className="text-rose-400">({Array.isArray(b?.seats) ? b.seats.join(", ") : (b?.seats || "")})</span>
                     </p>
                     <p className="text-zinc-400 mt-0.5">
-                      {b.userName} • {b.paymentMethod} ({b.paymentId})
+                      {b.userName} • {b?.paymentMethod || ""} ({b.paymentId})
                     </p>
                   </div>
                   <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 font-semibold">
-                    ₹{b.amount}
+                    ₹{b?.amount ?? ""}
                   </span>
                 </div>
               ))}
