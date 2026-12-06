@@ -1269,7 +1269,7 @@ function BaseApp() {
             </span>
           </div>
 
-          {filteredMovies.length === 0 ? (
+          /* IB_SAFE_CATALOG_GUARD */ (Array.isArray(movies) && movies.length > 0 && filteredMovies.length === 0) ? (
             <div className="p-10 rounded-2xl bg-zinc-900/60 border border-zinc-800 text-center space-y-3">
               <p className="text-sm font-semibold text-zinc-300">
                 No shows found for your current filter!
@@ -2350,9 +2350,9 @@ function performUserGmailSignOut() {
     const host = document.getElementById("ib-user-gmail-signout-host");
     if (host) host.remove();
 
-    window.location.reload();
+    try { setShowProfileDrawer(false); setShowLoginModal(false); } catch (_) {}
   } catch (_) {
-    window.location.reload();
+    try { setShowProfileDrawer(false); setShowLoginModal(false); } catch (_) {}
   }
 }
 
@@ -3147,6 +3147,17 @@ export default function App() {
           const nextU = !isAdmin && em ? { email: em } : u;
           setCurrentUser(nextU);
           saveActiveUser(nextU);
+          try {
+            if (!isAdmin && em) {
+              const tKey = "ibs_my_tickets_" + em;
+              const rawT = localStorage.getItem(tKey) || localStorage.getItem("ibs_my_tickets_" + em.replace(/[^a-z0-9]/g, ""));
+              if (rawT) {
+                const parsedT = JSON.parse(rawT);
+                if (Array.isArray(parsedT)) setMyTicketIds(parsedT);
+              }
+              setSessionSyncTick((n) => n + 1);
+            }
+          } catch (_) {}
           setShowLoginModal(false);
           try {
             if (!isAdmin && em && typeof window.__ibSyncUserSession === "function") {
@@ -3160,8 +3171,16 @@ export default function App() {
           }
         }}
         onLogoutUser={() => {
+          try {
+            sessionStorage.setItem("ib_user_signed_out_v1", "1");
+            localStorage.removeItem("ibs_user_profile");
+            localStorage.removeItem("ib_pure_user_session_v1");
+          } catch (_) {}
           setCurrentUser(null);
           saveActiveUser(null);
+          setMyTicketIds([]);
+          setShowProfileDrawer(false);
+          setSessionSyncTick((n) => n + 1);
         }}
         showLoginModal={showLoginModal}
         onOpenLoginModal={() => setShowLoginModal(true)}
