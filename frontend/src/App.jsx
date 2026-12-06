@@ -1041,7 +1041,7 @@ function BaseApp() {
                       } catch (_) {}
                       try { window.dispatchEvent(new CustomEvent("ib_user_session_changed", { detail: { email: "" } })); } catch (_) {}
                       try {
-                        setShowProfileDrawer(false);
+                        setProfileOpen(false);
                         setShowLoginModal(false);
                         window.dispatchEvent(new CustomEvent("ib_user_session_changed", { detail: { email: "" } }));
                       } catch (_) {}
@@ -1086,7 +1086,7 @@ function BaseApp() {
                       <p className="font-extrabold text-white text-sm">{b.movieTitle}</p>
                       <p className="text-zinc-400 text-[11px]">{b.theater}</p>
                       <div className="flex items-center justify-between pt-1 border-t border-zinc-800/80 text-[11px]">
-                        <span className="text-rose-400 font-bold">Seats: {b.seats.join(", ")}</span>
+                        <span className="text-rose-400 font-bold">Seats: {Array.isArray(b?.seats) ? b.seats.join(", ") : (b?.seats || "")}</span>
                         <span className="text-zinc-500">{b.paymentMethod}</span>
                       </div>
                     </div>
@@ -1555,7 +1555,7 @@ function BaseApp() {
                   <div>
                     <p className="font-bold text-white">
                       {b.movieTitle}{" "}
-                      <span className="text-rose-400">({b.seats.join(", ")})</span>
+                      <span className="text-rose-400">({Array.isArray(b?.seats) ? b.seats.join(", ") : (b?.seats || "")})</span>
                     </p>
                     <p className="text-zinc-400 mt-0.5">
                       {b.userName} • {b.paymentMethod} ({b.paymentId})
@@ -2350,9 +2350,9 @@ function performUserGmailSignOut() {
     const host = document.getElementById("ib-user-gmail-signout-host");
     if (host) host.remove();
 
-    try { setShowProfileDrawer(false); setShowLoginModal(false); } catch (_) {}
+    try { setProfileOpen(false); setShowLoginModal(false); } catch (_) {}
   } catch (_) {
-    try { setShowProfileDrawer(false); setShowLoginModal(false); } catch (_) {}
+    try { setProfileOpen(false); setShowLoginModal(false); } catch (_) {}
   }
 }
 
@@ -2850,7 +2850,7 @@ function runIsolatedUserPageSync(isAdmin, currentUser, setCurrentUser) {
         saveActiveUser(null);
         if (typeof setCurrentUser === "function") setCurrentUser(null);
         try {
-                        setShowProfileDrawer(false);
+                        setProfileOpen(false);
                         setShowLoginModal(false);
                         window.dispatchEvent(new CustomEvent("ib_user_session_changed", { detail: { email: "" } }));
                       } catch (_) {}
@@ -3179,7 +3179,7 @@ export default function App() {
           setCurrentUser(null);
           saveActiveUser(null);
           setMyTicketIds([]);
-          setShowProfileDrawer(false);
+          setProfileOpen(false);
           setSessionSyncTick((n) => n + 1);
         }}
         showLoginModal={showLoginModal}
