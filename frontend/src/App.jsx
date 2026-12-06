@@ -1269,7 +1269,7 @@ function BaseApp() {
             </span>
           </div>
 
-          /* IB_SAFE_CATALOG_GUARD */ (Array.isArray(movies) && movies.length > 0 && filteredMovies.length === 0) ? (
+          {Array.isArray(movies) && movies.length > 0 && filteredMovies.length === 0 ? (
             <div className="p-10 rounded-2xl bg-zinc-900/60 border border-zinc-800 text-center space-y-3">
               <p className="text-sm font-semibold text-zinc-300">
                 No shows found for your current filter!
