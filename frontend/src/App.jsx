@@ -952,12 +952,12 @@ function BaseApp() {
 
       {/* Right Profile Icon Drawer (Stores User Info + Booked Ticket Wallet) */}
       {profileOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end ib-modal-enter">
+        <div className="fixed inset-0 z-50 flex justify-end">
           <div
-            className="fixed inset-0 bg-black/70 backdrop-blur-xs ib-modal-enter"
+            className="fixed inset-0 bg-black/70"
             onClick={() => setProfileOpen(false)}
           />
-          <aside className="relative w-96 max-w-[92vw] bg-zinc-900 border-l border-zinc-800 h-full p-6 overflow-y-auto z-10 space-y-6">
+          <aside className="relative z-50 w-96 max-w-[92vw] bg-zinc-900 border-l border-zinc-800 h-full p-6 overflow-y-auto space-y-6 shadow-2xl">
             <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-full bg-gradient-to-br from-rose-500 to-indigo-600 flex items-center justify-center text-base font-black text-white">
