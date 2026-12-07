@@ -1,3 +1,11 @@
+if (typeof Node !== "undefined" && Node.prototype && !Node.prototype.__ibSafeRemoveChild) {
+  const origRemoveChild = Node.prototype.removeChild;
+  Node.prototype.__ibSafeRemoveChild = true;
+  Node.prototype.removeChild = function (child) {
+    if (!child || child.parentNode !== this) return child;
+    return origRemoveChild.call(this, child);
+  };
+}
 import AdminPaymentGate from "./AdminPaymentGate";
 import React, { useEffect, useState, useRef } from "react";
 import {
@@ -277,9 +285,9 @@ function BaseApp() {
     };
     window.addEventListener("ib_user_session_changed", onSessionEvt);
     window.addEventListener("storage", onSessionEvt);
-    const authPoll = setInterval(runInlineAuthSync, 600);
+    const authPoll = null;
     return () => {
-      clearInterval(authPoll);
+      if (authPoll) clearInterval(authPoll);
       window.removeEventListener("ib_user_session_changed", onSessionEvt);
       window.removeEventListener("storage", onSessionEvt);
       if (window.__ibSyncUserSession === applyUserEmailSync) delete window.__ibSyncUserSession;
@@ -3278,6 +3286,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
