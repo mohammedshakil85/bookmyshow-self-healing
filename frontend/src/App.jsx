@@ -233,7 +233,8 @@ function BaseApp() {
             } catch (_) {}
           }
         }
-        const em = signedOut ? "" : resolvedEmail;
+        if (resolvedEmail) { try { sessionStorage.removeItem("ib_user_signed_out_v1"); } catch (_) {} }
+        const em = sessionStorage.getItem("ib_user_signed_out_v1") === "1" ? "" : resolvedEmail;
         if (em) {
           setSavedProfile((prev) => ({
             ...(prev || {}),
@@ -274,18 +275,22 @@ function BaseApp() {
         document.querySelectorAll("header button, nav button, button").forEach((b) => {
           if (!b || b.id === "ib-user-header-signout" || b.id === "ib-user-drawer-signout" || b.id === "ib-user-gmail-signout-btn") return;
           const r = b.getBoundingClientRect();
-          const txt = (b.innerText || b.textContent || "").trim();
-          if (r.top >= 0 && r.top < 150 && txt.length > 0 && txt.length <= 24 && !/search|cities|all|turn payment|admin:/i.test(txt)) {
-            if (/^log\s*in$/i.test(txt)) {
-              b.style.display = signed ? "none" : "";
+          const txt = (b.innerText || b.textContent || "").replace(/\s+/g, " ").trim();
+          if (r.top >= 0 && r.top < 180 && txt.length > 0 && txt.length <= 32 && !/search|cities|all|turn payment|admin:/i.test(txt)) {
+            if (/^log\s*in(\s*\/\s*sign\s*up)?$/i.test(txt)) {
+              if (signed) {
+                b.style.setProperty("display", "none", "important");
+              } else {
+                b.style.removeProperty("display");
+              }
             } else if (/^profile(\s*\d+)?$/i.test(txt) || b.getAttribute("data-ib-styled-profile") === "1") {
               if (!signed) {
-                b.style.display = "none";
+                b.style.setProperty("display", "none", "important");
               } else if (!keptProfile) {
                 keptProfile = true;
-                b.style.display = "";
+                b.style.removeProperty("display");
               } else {
-                b.style.display = "none";
+                b.style.setProperty("display", "none", "important");
               }
             }
           }
@@ -3387,6 +3392,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
