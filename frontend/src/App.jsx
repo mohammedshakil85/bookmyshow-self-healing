@@ -270,9 +270,21 @@ function BaseApp() {
       setTimeout(syncHeaderBtnLive, 80);
       setTimeout(syncHeaderBtnLive, 300);
     };
+    const runInlineAuthSync = () => {
+      try { if (typeof syncUserPageInlineAuth === "function") syncUserPageInlineAuth(); } catch (_) {}
+    };
+    runInlineAuthSync();
+    const onSessionEvt = (ev) => {
+      applyUserEmailSync(ev?.detail?.email);
+      runInlineAuthSync();
+      setTimeout(runInlineAuthSync, 80);
+      setTimeout(runInlineAuthSync, 300);
+    };
     window.addEventListener("ib_user_session_changed", onSessionEvt);
     window.addEventListener("storage", onSessionEvt);
+    const authPoll = setInterval(runInlineAuthSync, 600);
     return () => {
+      clearInterval(authPoll);
       window.removeEventListener("ib_user_session_changed", onSessionEvt);
       window.removeEventListener("storage", onSessionEvt);
       if (window.__ibSyncUserSession === applyUserEmailSync) delete window.__ibSyncUserSession;
@@ -3290,6 +3302,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
