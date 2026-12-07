@@ -338,6 +338,7 @@ function BaseApp() {
     const authPoll = setInterval(runInlineAuthSync, 100);
     return () => {
       if (authPoll) clearInterval(authPoll);
+      if (domObs) domObs.disconnect();
       if (rafId && typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
       localStorage.setItem = origSetItem;
       localStorage.removeItem = origRemoveItem;
@@ -3397,6 +3398,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
