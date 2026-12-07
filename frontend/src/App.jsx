@@ -283,7 +283,7 @@ function BaseApp() {
         }
         let keptProfile = false;
         document.querySelectorAll("header button, nav button, button").forEach((b) => {
-          if (!b || b.id === "ib-user-header-signout" || b.id === "ib-user-drawer-signout" || b.id === "ib-user-gmail-signout-btn") return;
+          if (!b || b.id === "ib-user-header-signout" || b.id === "ib-user-drawer-signout" || b.id === "ib-user-gmail-signout-btn" || b.getAttribute("data-ib-icon-profile") === "1") return;
           const r = b.getBoundingClientRect();
           const txt = (b.innerText || b.textContent || "").replace(/\s+/g, " ").trim();
           if (r.top >= 0 && r.top < 180 && txt.length > 0 && txt.length <= 32 && !/search|cities|all|turn payment|admin:/i.test(txt)) {
@@ -926,18 +926,17 @@ function BaseApp() {
               return (
                 <button
                   type="button"
+                  data-ib-icon-profile="1"
+                  aria-label="Profile"
+                  onPointerDown={() => setProfileOpen(true)}
                   onClick={() => setProfileOpen(true)}
-                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-rose-500/60 transition"
-                  title="My Profile & Stored Tickets"
+                  className="flex items-center justify-center gap-1.5 p-2 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-rose-500/60 active:scale-95 transition"
                 >
-                  <div className="w-6 h-6 rounded-full bg-gradient-to-br from-rose-500 to-indigo-600 flex items-center justify-center text-xs font-bold text-white">
-                    {!isAdmin && savedProfile?.name && savedProfile.name !== "Profile" ? savedProfile.name.charAt(0).toUpperCase() : <User className="w-3.5 h-3.5" />}
+                  <div className="w-6 h-6 rounded-full bg-gradient-to-br from-rose-500 to-indigo-600 flex items-center justify-center text-xs font-bold text-white pointer-events-none">
+                    <User className="w-3.5 h-3.5 pointer-events-none" />
                   </div>
-                  <span className="hidden sm:inline text-xs font-semibold text-zinc-200 max-w-[90px] truncate">
-                    {isAdmin ? "Profile" : "Profile"}
-                  </span>
                   {myBookings.length > 0 && (
-                    <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-rose-600 text-white">
+                    <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-rose-600 text-white pointer-events-none">
                       {myBookings.length}
                     </span>
                   )}
@@ -2930,7 +2929,7 @@ function syncUserPageInlineAuth() {
     );
 
     Array.from(document.querySelectorAll("header button, nav button, button")).forEach((b) => {
-      if (!b || b.id === "ib-user-header-signout" || b.id === "ib-user-drawer-signout" || b.id === "ib-user-gmail-signout-btn") return;
+      if (!b || b.id === "ib-user-header-signout" || b.id === "ib-user-drawer-signout" || b.id === "ib-user-gmail-signout-btn" || b.getAttribute("data-ib-icon-profile") === "1") return;
       const r = b.getBoundingClientRect();
       const txt = (b.innerText || b.textContent || "").trim();
       if (r.top >= 0 && r.top < 150 && txt.length > 0 && txt.length <= 24 && !/search|cities|all|turn payment|admin:/i.test(txt)) {
@@ -3408,6 +3407,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
