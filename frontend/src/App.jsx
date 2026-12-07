@@ -960,7 +960,7 @@ function BaseApp() {
                 return (
                   <button
                     type="button"
-                    onClick={() => { if (typeof setShowLoginModal === "function") if (typeof setShowLoginModal === "function") setShowLoginModal(true); else try { window.dispatchEvent(new CustomEvent("ib_open_login_modal")); } catch (_) {} }}
+                    onClick={() => {  try { sessionStorage.removeItem("ib_user_signed_out_v1"); } catch (_) {}  try { delete window.__IB_SIGNED_OUT__; } catch (_) {}  if (typeof setShowLoginModal === "function") {    setShowLoginModal(true);    return;  }  if (typeof window.__IB_OPEN_LOGIN__ === "function") {    window.__IB_OPEN_LOGIN__();    return;  }  try { window.dispatchEvent(new CustomEvent("ib_open_login_modal")); } catch (_) {}}} onPointerDown={() => {  try { sessionStorage.removeItem("ib_user_signed_out_v1"); } catch (_) {}  try { delete window.__IB_SIGNED_OUT__; } catch (_) {}  if (typeof setShowLoginModal === "function") {    setShowLoginModal(true);    return;  }  if (typeof window.__IB_OPEN_LOGIN__ === "function") {    window.__IB_OPEN_LOGIN__();    return;  }  try { window.dispatchEvent(new CustomEvent("ib_open_login_modal")); } catch (_) {}}}
                     className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-rose-500/60 transition text-xs font-semibold text-zinc-200"
                     title="Log in to your account"
                   >
@@ -3455,6 +3455,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
