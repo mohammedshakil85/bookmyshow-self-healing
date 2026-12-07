@@ -980,7 +980,7 @@ function BaseApp() {
               </button>
             </div>
 
-            {!isAdmin && (
+            {!isAdmin && !savedProfile?.email && !(typeof currentUser !== "undefined" && currentUser?.email) && (
               <div className="bg-zinc-950 p-3.5 rounded-2xl border border-zinc-800 space-y-2">
                 <p className="text-[11px] text-zinc-400">Fast sign-in with auto-save</p>
                 <button
@@ -3214,6 +3214,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
