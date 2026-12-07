@@ -311,6 +311,21 @@ function BaseApp() {
         });
       } catch (_) {}
     };
+        try {
+          const topLogins = [...document.querySelectorAll("header button, header a, nav button, nav a, button")].filter((el) => {
+            if (!el || el.id === "ib-user-header-signout" || el.id === "ib-user-drawer-signout") return false;
+            const r = el.getBoundingClientRect();
+            const t = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
+            return r.top >= 0 && r.top < 160 && r.width > 0 && r.height > 0 && /^log\s*in(\s*\/\s*sign\s*up)?$/i.test(t);
+          });
+          topLogins.forEach((el, idx) => {
+            if (signed || idx > 0) {
+              el.style.setProperty("display", "none", "important");
+            } else {
+              el.style.removeProperty("display");
+            }
+          });
+        } catch (_) {}
     window.__ibSyncHeaderAuthUI = syncHeaderBtnLive;
 
     const runInlineAuthSync = () => {
@@ -3411,6 +3426,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
