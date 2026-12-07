@@ -264,14 +264,9 @@ function BaseApp() {
     };
     window.__ibSyncHeaderAuthUI = syncHeaderBtnLive;
 
-    const onSessionEvt = (ev) => {
-      applyUserEmailSync(ev?.detail?.email);
-      syncHeaderBtnLive();
-      setTimeout(syncHeaderBtnLive, 80);
-      setTimeout(syncHeaderBtnLive, 300);
-    };
     const runInlineAuthSync = () => {
       try { if (typeof syncUserPageInlineAuth === "function") syncUserPageInlineAuth(); } catch (_) {}
+      try { if (typeof window.__ibSyncHeaderAuthUI === "function") window.__ibSyncHeaderAuthUI(); } catch (_) {}
     };
     runInlineAuthSync();
     const onSessionEvt = (ev) => {
