@@ -238,7 +238,7 @@ function BaseApp() {
           setSavedProfile((prev) => ({
             ...(prev || {}),
             email: em,
-            name: resolvedName || (prev && prev.name) || userName || "Profile"
+            name: resolvedName || (prev && prev.name && prev.name !== "Profile" ? prev.name : "") || (userName && userName !== "Profile" ? userName : "")
           }));
           setUserEmail(em);
           if (resolvedName && !userName) setUserName(resolvedName);
@@ -858,7 +858,7 @@ function BaseApp() {
 
             {/* Profile / Log in Button (Live React State - No Refresh or DOM Mutation Crash) */}
             {(() => {
-              const isLoggedInUser = !isAdmin && Boolean((savedProfile?.email && savedProfile.email.includes("@")) || (userEmail && userEmail.includes("@")));
+              const isLoggedInUser = !isAdmin && Boolean((savedProfile?.email && savedProfile.email.includes("@")) || (userEmail && userEmail.includes("@")) || (savedProfile?.name && savedProfile.name !== "Profile"));
               if (!isAdmin && !isLoggedInUser) {
                 return (
                   <button
@@ -2887,6 +2887,16 @@ function syncUserPageInlineAuth() {
       }
     });
 
+    document.querySelectorAll("header button, nav button, button").forEach((b) => {
+      if (!b || b.id === "ib-user-header-signout" || b.id === "ib-user-drawer-signout") return;
+      const r = b.getBoundingClientRect();
+      const txt = (b.innerText || b.textContent || "").trim();
+      if (r.top >= 0 && r.top < 120 && /^log\s*in$/i.test(txt)) {
+        const hasUser = Boolean((typeof signedUser !== "undefined" && signedUser?.email) || hasPersistedSession);
+        b.style.display = hasUser ? "none" : "";
+      }
+    });
+
     // Place Sign Out button in top header bar ONLY after user logs in
     let headerSignOut = document.getElementById("ib-user-header-signout");
     if (!signedUser) {
@@ -3336,6 +3346,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
