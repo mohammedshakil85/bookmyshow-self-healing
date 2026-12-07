@@ -2182,10 +2182,6 @@ function syncNativeProfileAndDrawerState(isAdmin, currentUser) {
       if (!isAdmin && !hasAnyEmail) {
         btn.style.display = "";
         btn.removeAttribute("data-ib-user-pill");
-        if (btn.getAttribute("data-ib-guest-pill") !== "true") {
-          btn.setAttribute("data-ib-guest-pill", "true");
-          btn.innerHTML = '<span>Log in</span>';
-        }
       } else if (!isAdmin && hasAnyEmail) {
         if (/^log\s*in$/i.test(txt)) {
           btn.style.display = "none";
@@ -2971,18 +2967,25 @@ function syncUserPageInlineAuth() {
         } else if (!hasPersistedSession && (/^profile$/i.test(txt) || b.dataset.ibAuthBtn === "1")) {
           b.dataset.ibAuthBtn = "1";
           b.removeAttribute("data-ib-styled-profile");
-          if (b.textContent !== "Log in") b.textContent = "Log in";
         }
       }
     });
 
+    const hasUserNow = Boolean((typeof signedUser !== "undefined" && signedUser?.email) || hasPersistedSession);
+    let keptFirstLogin = false;
     document.querySelectorAll("header button, nav button, button").forEach((b) => {
-      if (!b || b.id === "ib-user-header-signout" || b.id === "ib-user-drawer-signout") return;
+      if (!b || b.id === "ib-user-header-signout" || b.id === "ib-user-drawer-signout" || b.getAttribute("data-ib-icon-profile") === "1") return;
       const r = b.getBoundingClientRect();
-      const txt = (b.innerText || b.textContent || "").trim();
-      if (r.top >= 0 && r.top < 120 && /^log\s*in$/i.test(txt)) {
-        const hasUser = Boolean((typeof signedUser !== "undefined" && signedUser?.email) || hasPersistedSession);
-        b.style.display = hasUser ? "none" : "";
+      const txt = (b.innerText || b.textContent || "").replace(/\s+/g, " ").trim();
+      if (r.top >= 0 && r.top < 160 && /^log\s*in(\s*\/\s*sign\s*up)?$/i.test(txt)) {
+        if (hasUserNow) {
+          b.style.setProperty("display", "none", "important");
+        } else if (!keptFirstLogin) {
+          keptFirstLogin = true;
+          b.style.removeProperty("display");
+        } else {
+          b.style.setProperty("display", "none", "important");
+        }
       }
     });
 
@@ -3435,6 +3438,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
