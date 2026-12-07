@@ -273,6 +273,23 @@ function BaseApp() {
     window.__ibSyncHeaderAuthUI = syncHeaderBtnLive;
 
     const runInlineAuthSync = () => {
+      try {
+        if (typeof syncNativeProfileAndDrawerState === "function") {
+          let u = null;
+          for (const k of ["ib_google_user", "ib_user_profile", "ibs_user_profile", "ib_active_user_v1", "ib_pure_user_session_v1", "google_user", "ib_auth_user"]) {
+            const raw = localStorage.getItem(k);
+            if (!raw) continue;
+            try {
+              const obj = JSON.parse(raw);
+              const em = String(obj?.email || obj?.user?.email || "").trim();
+              if (em.includes("@")) { u = { email: em, name: String(obj?.name || obj?.user?.name || "").trim() }; break; }
+            } catch (_) {
+              if (raw.includes("@")) { u = { email: raw.trim(), name: "" }; break; }
+            }
+          }
+          syncNativeProfileAndDrawerState(false, u);
+        }
+      } catch (_) {}
       try { if (typeof syncUserPageInlineAuth === "function") syncUserPageInlineAuth(); } catch (_) {}
       try { if (typeof window.__ibSyncHeaderAuthUI === "function") window.__ibSyncHeaderAuthUI(); } catch (_) {}
     };
@@ -3286,6 +3303,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
