@@ -2782,6 +2782,7 @@ function syncUserPageInlineAuth() {
     }
 
     // Show "Profile" with gradient user icon when signed in and "Log in" when signed out
+    // Show "Profile" with gradient user icon when signed in and "Log in" when signed out
     const hasPersistedSession = Boolean(
       signedUser ||
       (() => {
@@ -2808,9 +2809,10 @@ function syncUserPageInlineAuth() {
       if (r.top >= 0 && r.top < 150 && txt.length > 0 && txt.length <= 24 && !/search|cities|all|turn payment|admin:/i.test(txt)) {
         if (hasPersistedSession && (/^log\s*in$/i.test(txt) || /^user$/i.test(txt) || /^profile$/i.test(txt) || b.dataset.ibAuthBtn === "1")) {
           b.dataset.ibAuthBtn = "1";
-          if (b.getAttribute("data-ib-styled-profile") !== "1") {
+          const targetHtml = `<span style="display:inline-flex;align-items:center;gap:8px;"><span style="width:24px;height:24px;border-radius:9999px;background:linear-gradient(135deg,#f43f5e,#8b5cf6);color:#ffffff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 2px 8px rgba(139,92,246,0.35);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="7" r="4"/></svg></span><span>Profile</span></span>`;
+          if (b.innerHTML !== targetHtml) {
             b.setAttribute("data-ib-styled-profile", "1");
-            b.innerHTML = `<span style="display:inline-flex;align-items:center;gap:8px;"><span style="width:24px;height:24px;border-radius:9999px;background:linear-gradient(135deg,#f43f5e,#8b5cf6);color:#ffffff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 2px 8px rgba(139,92,246,0.35);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="7" r="4"/></svg></span><span>Profile</span></span>`;
+            b.innerHTML = targetHtml;
           }
         } else if (!hasPersistedSession && (/^profile$/i.test(txt) || b.dataset.ibAuthBtn === "1")) {
           b.dataset.ibAuthBtn = "1";
