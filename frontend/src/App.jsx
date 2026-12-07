@@ -288,13 +288,14 @@ function BaseApp() {
           const r = b.getBoundingClientRect();
           const txt = (b.innerText || b.textContent || "").replace(/\s+/g, " ").trim();
           if (!txt || txt.length > 32 || /search|cities|all|turn payment|admin:/i.test(txt)) return;
-          if (/^log\s*in(\s*\/\s*sign\s*up)?$/i.test(txt)) {
+          if (/log\s*in/i.test(txt) && txt.length <= 24) {
             if (signed) {
               b.style.setProperty("display", "none", "important");
-            } else if (!keptLogin) {
+            } else if (!keptLogin && !b.hasAttribute("data-ib-dup-login")) {
               keptLogin = true;
               b.style.removeProperty("display");
             } else {
+              b.setAttribute("data-ib-dup-login", "1");
               b.style.setProperty("display", "none", "important");
             }
           } else if (r.top >= 0 && r.top < 180 && (/^profile(\s*\d+)?$/i.test(txt) || b.getAttribute("data-ib-styled-profile") === "1")) {
@@ -3410,6 +3411,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
