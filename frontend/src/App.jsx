@@ -281,6 +281,7 @@ function BaseApp() {
             dSignOut.style.setProperty("display", "none", "important");
           }
         }
+        let keptLogin = false;
         let keptProfile = false;
         document.querySelectorAll("header button, nav button, button").forEach((b) => {
           if (!b || b.id === "ib-user-header-signout" || b.id === "ib-user-drawer-signout" || b.id === "ib-user-gmail-signout-btn" || b.getAttribute("data-ib-icon-profile") === "1") return;
@@ -290,8 +291,11 @@ function BaseApp() {
             if (/^log\s*in(\s*\/\s*sign\s*up)?$/i.test(txt)) {
               if (signed) {
                 b.style.setProperty("display", "none", "important");
-              } else {
+              } else if (!keptLogin) {
+                keptLogin = true;
                 b.style.removeProperty("display");
+              } else {
+                b.style.setProperty("display", "none", "important");
               }
             } else if (/^profile(\s*\d+)?$/i.test(txt) || b.getAttribute("data-ib-styled-profile") === "1") {
               if (!signed) {
@@ -3407,6 +3411,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
