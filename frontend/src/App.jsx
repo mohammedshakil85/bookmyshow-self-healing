@@ -420,7 +420,7 @@ function BaseApp() {
       })()
     );
     if (!hasEmailOrGoogle) {
-      setGatewayAlert("Please sign in with Google or save your Email ID before booking seats.");
+      setGatewayAlert({ type: "error", title: "Sign In Required", msg: "Please sign in with Google or save your Email ID before booking seats." });
       try { window.dispatchEvent(new CustomEvent("ib_open_login_modal")); } catch (_) {}
       return;
     }
@@ -1240,7 +1240,7 @@ function BaseApp() {
         )}
 
         {/* Gateway / System Alerts */}
-        {gatewayAlert && (
+        {gatewayAlert && Boolean(gatewayAlert.title || gatewayAlert.msg) && (
           <div
             className={`p-4 rounded-2xl border flex items-start gap-3 ${
               gatewayAlert.type === "circuit"
@@ -3231,6 +3231,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
