@@ -248,7 +248,7 @@ function BaseApp() {
           setUserEmail("");
           setUserName("");
           setUserPhone("");
-          setShowLoginModal(false);
+          if (typeof setShowLoginModal === "function") setShowLoginModal(false);
         }
         setSessionSyncTick((t) => t + 1);
       } catch (_) {}
@@ -943,7 +943,7 @@ function BaseApp() {
                 return (
                   <button
                     type="button"
-                    onClick={() => setShowLoginModal(true)}
+                    onClick={() => { if (typeof setShowLoginModal === "function") setShowLoginModal(true); else try { window.dispatchEvent(new CustomEvent("ib_open_login_modal")); } catch (_) {} }}
                     className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-rose-500/60 transition text-xs font-semibold text-zinc-200"
                     title="Log in to your account"
                   >
@@ -1260,7 +1260,7 @@ function BaseApp() {
                       try { window.dispatchEvent(new CustomEvent("ib_user_session_changed", { detail: { email: "" } })); } catch (_) {}
                       try {
                         setProfileOpen(false);
-                        setShowLoginModal(false);
+                        if (typeof setShowLoginModal === "function") setShowLoginModal(false);
                         window.dispatchEvent(new CustomEvent("ib_user_session_changed", { detail: { email: "" } }));
                       } catch (_) {}
                     }}
@@ -2574,9 +2574,9 @@ function performUserGmailSignOut() {
     const host = document.getElementById("ib-user-gmail-signout-host");
     if (host) host.remove();
 
-    try { setProfileOpen(false); setShowLoginModal(false); } catch (_) {}
+    try { setProfileOpen(false); if (typeof setShowLoginModal === "function") setShowLoginModal(false); } catch (_) {}
   } catch (_) {
-    try { setProfileOpen(false); setShowLoginModal(false); } catch (_) {}
+    try { setProfileOpen(false); if (typeof setShowLoginModal === "function") setShowLoginModal(false); } catch (_) {}
   }
 }
 
@@ -3095,7 +3095,7 @@ function runIsolatedUserPageSync(isAdmin, currentUser, setCurrentUser) {
         if (typeof setCurrentUser === "function") setCurrentUser(null);
         try {
                         setProfileOpen(false);
-                        setShowLoginModal(false);
+                        if (typeof setShowLoginModal === "function") setShowLoginModal(false);
                         window.dispatchEvent(new CustomEvent("ib_user_session_changed", { detail: { email: "" } }));
                       } catch (_) {}
       };
@@ -3404,7 +3404,7 @@ export default function App() {
               setSessionSyncTick((n) => n + 1);
             }
           } catch (_) {}
-          setShowLoginModal(false);
+          if (typeof setShowLoginModal === "function") setShowLoginModal(false);
           try {
             if (!isAdmin && em && typeof window.__ibSyncUserSession === "function") {
               window.__ibSyncUserSession(em);
@@ -3431,13 +3431,14 @@ export default function App() {
         showLoginModal={showLoginModal}
         onOpenLoginModal={() => setShowLoginModal(true)}
         onCloseLoginModal={() => {
-          setShowLoginModal(false);
+          if (typeof setShowLoginModal === "function") setShowLoginModal(false);
           setPendingCheckoutCtx(null);
         }}
       />
     </>
   );
 }
+
 
 
 
