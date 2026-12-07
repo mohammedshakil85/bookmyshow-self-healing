@@ -408,6 +408,23 @@ function BaseApp() {
   async function handleCheckout(e) {
     e.preventDefault();
     if (!selectedMovie || selectedSeats.length === 0) return;
+    const hasEmailOrGoogle = Boolean(
+      isAdmin ||
+      (userEmail && userEmail.includes("@")) ||
+      (savedProfile?.email && savedProfile.email.includes("@")) ||
+      (() => {
+        try {
+          const g = JSON.parse(localStorage.getItem("ib_google_user") || localStorage.getItem("ib_user_profile") || "null");
+          return Boolean(g && g.email && g.email.includes("@"));
+        } catch (_) { return false; }
+      })()
+    );
+    if (!hasEmailOrGoogle) {
+      setGatewayAlert("Please sign in with Google or save your Email ID before booking seats.");
+      try { window.dispatchEvent(new CustomEvent("ib_open_login_modal")); } catch (_) {}
+      setProfileOpen(true);
+      return;
+    }
 
     setLoading(true);
     setGatewayAlert(null);
@@ -1976,7 +1993,7 @@ function syncNativeProfileAndDrawerState(isAdmin, currentUser) {
       const txt = (btn.innerText || "").trim();
       if (!txt || /all cities|turn payment|admin:/i.test(txt)) continue;
 
-      if (!isAdmin && !currentUser) {
+      if (!isAdmin && (!currentUser || !currentUser.email || !currentUser.email.includes("@"))) {
         btn.removeAttribute("data-ib-user-pill");
         if (btn.getAttribute("data-ib-guest-pill") !== "true") {
           btn.setAttribute("data-ib-guest-pill", "true");
@@ -1999,7 +2016,7 @@ function syncNativeProfileAndDrawerState(isAdmin, currentUser) {
       const drawerPanel = personalHeader.closest("aside, [role='dialog'], div[class*='fixed']");
       if (drawerPanel) {
         const existingGate = drawerPanel.querySelector("#ib-drawer-login-prompt");
-        if (!isAdmin && !currentUser) {
+        if (!isAdmin && (!currentUser || !currentUser.email || !currentUser.email.includes("@"))) {
           Array.from(drawerPanel.children).forEach((child, idx) => {
             if (idx > 0 && child.id !== "ib-drawer-login-prompt") {
               child.style.display = "none";
@@ -3023,7 +3040,7 @@ export default function App() {
         amount: !ibRealPaymentEnabled ? "₹0" : ((meta && meta.amount) || liveCtx.amount || "₹240")
       };
 
-      if (!isAdmin && !currentUser) {
+      if (!isAdmin && (!currentUser || !currentUser.email || !currentUser.email.includes("@"))) {
         setPendingCheckoutCtx(merged);
         setShowLoginModal(true);
         return;
@@ -3214,6 +3231,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
