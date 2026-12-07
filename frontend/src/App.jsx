@@ -214,19 +214,34 @@ function BaseApp() {
       try {
         if (new URLSearchParams(window.location.search).get("admin") === "true") return;
         const signedOut = sessionStorage.getItem("ib_user_signed_out_v1") === "1";
-        const em = signedOut
-          ? ""
-          : String(
-              rawEmail ||
-                JSON.parse(localStorage.getItem("ibs_user_profile") || "null")?.email ||
-                JSON.parse(localStorage.getItem("ib_pure_user_session_v1") || "null")?.email ||
-                ""
-            )
-              .trim()
-              .toLowerCase();
+        let resolvedEmail = String(rawEmail || "").trim().toLowerCase();
+        let resolvedName = "";
+        if (!signedOut) {
+          for (const k of ["ib_google_user", "ib_user_profile", "ibs_user_profile", "ib_active_user_v1", "ib_pure_user_session_v1", "google_user", "ib_auth_user"]) {
+            try {
+              const rawVal = localStorage.getItem(k);
+              if (!rawVal) continue;
+              if (rawVal.includes("@") && !rawVal.trim().startsWith("{")) {
+                if (!resolvedEmail) resolvedEmail = rawVal.trim().toLowerCase();
+                continue;
+              }
+              const obj = JSON.parse(rawVal);
+              const emCandidate = String(obj?.email || obj?.user?.email || "").trim().toLowerCase();
+              const nmCandidate = String(obj?.name || obj?.user?.name || "").trim();
+              if (emCandidate.includes("@") && !resolvedEmail) resolvedEmail = emCandidate;
+              if (nmCandidate && !resolvedName) resolvedName = nmCandidate;
+            } catch (_) {}
+          }
+        }
+        const em = signedOut ? "" : resolvedEmail;
         if (em) {
-          setSavedProfile((prev) => ({ ...(prev || {}), email: em, name: (prev && prev.name) || userName || undefined }));
+          setSavedProfile((prev) => ({
+            ...(prev || {}),
+            email: em,
+            name: resolvedName || (prev && prev.name) || userName || "Profile"
+          }));
           setUserEmail(em);
+          if (resolvedName && !userName) setUserName(resolvedName);
         } else {
           setSavedProfile(null);
           setUserEmail("");
@@ -841,24 +856,42 @@ function BaseApp() {
               </select>
             </div>
 
-            {/* Profile Icon Button (Opens Stored Profile & Tickets Drawer) */}
-            <button
-              onClick={() => setProfileOpen(true)}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-rose-500/60 transition"
-              title="My Profile & Stored Tickets"
-            >
-              <div className="w-6 h-6 rounded-full bg-gradient-to-br from-rose-500 to-indigo-600 flex items-center justify-center text-xs font-bold text-white">
-                {!isAdmin && savedProfile?.name ? savedProfile.name.charAt(0).toUpperCase() : <User className="w-3.5 h-3.5" />}
-              </div>
-              <span className="hidden sm:inline text-xs font-semibold text-zinc-200 max-w-[90px] truncate">
-                {isAdmin ? "Profile" : (savedProfile?.name || "Profile")}
-              </span>
-              {myBookings.length > 0 && (
-                <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-rose-600 text-white">
-                  {myBookings.length}
-                </span>
-              )}
-            </button>
+            {/* Profile / Log in Button (Live React State - No Refresh or DOM Mutation Crash) */}
+            {(() => {
+              const isLoggedInUser = !isAdmin && Boolean((savedProfile?.email && savedProfile.email.includes("@")) || (userEmail && userEmail.includes("@")));
+              if (!isAdmin && !isLoggedInUser) {
+                return (
+                  <button
+                    type="button"
+                    onClick={() => setShowLoginModal(true)}
+                    className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-rose-500/60 transition text-xs font-semibold text-zinc-200"
+                    title="Log in to your account"
+                  >
+                    <span>Log in</span>
+                  </button>
+                );
+              }
+              return (
+                <button
+                  type="button"
+                  onClick={() => setProfileOpen(true)}
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-rose-500/60 transition"
+                  title="My Profile & Stored Tickets"
+                >
+                  <div className="w-6 h-6 rounded-full bg-gradient-to-br from-rose-500 to-indigo-600 flex items-center justify-center text-xs font-bold text-white">
+                    {!isAdmin && savedProfile?.name && savedProfile.name !== "Profile" ? savedProfile.name.charAt(0).toUpperCase() : <User className="w-3.5 h-3.5" />}
+                  </div>
+                  <span className="hidden sm:inline text-xs font-semibold text-zinc-200 max-w-[90px] truncate">
+                    {isAdmin ? "Profile" : "Profile"}
+                  </span>
+                  {myBookings.length > 0 && (
+                    <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-rose-600 text-white">
+                      {myBookings.length}
+                    </span>
+                  )}
+                </button>
+              );
+            })()}
           </div>
         </div>
 
@@ -3303,6 +3336,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
