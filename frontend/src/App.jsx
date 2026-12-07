@@ -271,6 +271,16 @@ function BaseApp() {
             } catch (_) {}
           }
         }
+        const dSignOut = document.getElementById("ib-user-drawer-signout");
+        if (dSignOut) {
+          if (signed) {
+            dSignOut.style.removeProperty("display");
+            dSignOut.style.visibility = "visible";
+            dSignOut.style.opacity = "1";
+          } else {
+            dSignOut.style.setProperty("display", "none", "important");
+          }
+        }
         let keptProfile = false;
         document.querySelectorAll("header button, nav button, button").forEach((b) => {
           if (!b || b.id === "ib-user-header-signout" || b.id === "ib-user-drawer-signout" || b.id === "ib-user-gmail-signout-btn") return;
@@ -338,7 +348,7 @@ function BaseApp() {
     const authPoll = setInterval(runInlineAuthSync, 100);
     return () => {
       if (authPoll) clearInterval(authPoll);
-      if (domObs) domObs.disconnect();
+
       if (rafId && typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
       localStorage.setItem = origSetItem;
       localStorage.removeItem = origRemoveItem;
@@ -3398,6 +3408,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
