@@ -316,7 +316,8 @@ function BaseApp() {
       setTimeout(runInlineAuthSync, 300);
     };
     window.addEventListener("ib_user_session_changed", onSessionEvt);
-    window.addEventListener("storage", onSessionEvt);`n    const bumpSessionTick = () => {
+    window.addEventListener("storage", onSessionEvt);
+    const bumpSessionTick = () => {
       try { setSessionSyncTick((t) => t + 1); } catch (_) {}
     };
     window.addEventListener("ib_user_session_changed", bumpSessionTick);
@@ -326,7 +327,10 @@ function BaseApp() {
     return () => {
       if (authPoll) clearInterval(authPoll);
       window.removeEventListener("ib_user_session_changed", onSessionEvt);
-      window.removeEventListener("storage", onSessionEvt);`n      window.removeEventListener("ib_user_session_changed", bumpSessionTick);`n      window.removeEventListener("storage", bumpSessionTick);`n      window.removeEventListener("focus", bumpSessionTick);
+      window.removeEventListener("storage", onSessionEvt);
+      window.removeEventListener("ib_user_session_changed", bumpSessionTick);
+      window.removeEventListener("storage", bumpSessionTick);
+      window.removeEventListener("focus", bumpSessionTick);
       if (window.__ibSyncUserSession === applyUserEmailSync) delete window.__ibSyncUserSession;
     };
   }, []);
@@ -3376,6 +3380,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
