@@ -1021,7 +1021,7 @@ function BaseApp() {
                 >
                   Save Profile
                 </button>
-                {!isAdmin && Boolean(savedProfile?.email || currentUser?.email) && (
+                {!isAdmin && Boolean(savedProfile?.email || (typeof currentUser !== "undefined" ? currentUser?.email : "")) && (
                   <button
                     type="button"
                     onClick={() => {
@@ -1030,7 +1030,7 @@ function BaseApp() {
                         sessionStorage.setItem("ib_user_signed_out_v1", "1");
                       } catch (_) {}
                       handleClearProfile();
-                      setCurrentUser(null);
+                      if (typeof setCurrentUser === "function") setCurrentUser(null);
                       saveActiveUser(null);
                       try {
                         ["ibs_user_profile", "ib_pure_user_session_v1", "ib_active_user_v1", "ib_google_user", "ib_user_profile", "google_user", "ib_auth_user"].forEach((k) => {
@@ -3192,3 +3192,4 @@ export default function App() {
     </>
   );
 }
+
