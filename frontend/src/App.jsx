@@ -2865,25 +2865,6 @@ function syncUserPageInlineAuth() {
     }
 
     // Place Sign Out button inside user drawer if open
-    if (!document.getElementById("ib-user-drawer-signout")) {
-      const saveBtn = Array.from(document.querySelectorAll("button")).find((b) =>
-        /save profile/i.test((b.innerText || b.textContent || "").trim())
-      );
-      if (saveBtn) {
-        const drawerSignOut = document.createElement("button");
-        drawerSignOut.type = "button";
-        drawerSignOut.id = "ib-user-drawer-signout";
-        drawerSignOut.textContent = "Sign Out";
-        drawerSignOut.style.cssText =
-          "margin-top:10px;width:100%;padding:10px 14px;border-radius:12px;font-size:13px;font-weight:700;color:#fca5a5;background:rgba(127,29,29,0.6);border:1px solid rgba(248,113,113,0.5);cursor:pointer;";
-        drawerSignOut.onclick = (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          clearAllUserSessionAndRestart(signedUser?.email);
-        };
-        saveBtn.insertAdjacentElement("afterend", drawerSignOut);
-      }
-    }
   } catch (_) {}
 }
 
