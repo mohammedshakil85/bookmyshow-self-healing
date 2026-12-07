@@ -952,7 +952,7 @@ function BaseApp() {
 
       {/* Right Profile Icon Drawer (Stores User Info + Booked Ticket Wallet) */}
       {profileOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end ib-modal-enter">
+        <div className="fixed inset-0 z-[9990] flex justify-end ib-modal-enter">
           <div
             className="fixed inset-0 bg-black/70 backdrop-blur-xs ib-modal-enter"
             onClick={() => setProfileOpen(false)}
@@ -3214,6 +3214,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
