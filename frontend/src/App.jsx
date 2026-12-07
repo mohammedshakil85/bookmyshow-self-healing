@@ -858,7 +858,7 @@ function BaseApp() {
 
             {/* Profile / Log in Button (Live React State - No Refresh or DOM Mutation Crash) */}
             {(() => {
-              const isLoggedInUser = !isAdmin && Boolean((savedProfile?.email && savedProfile.email.includes("@")) || (userEmail && userEmail.includes("@")) || (savedProfile?.name && savedProfile.name !== "Profile"));
+              const isLoggedInUser = !isAdmin && Boolean((savedProfile?.email && savedProfile.email.includes("@")) || (userEmail && userEmail.includes("@")) || (savedProfile?.name && savedProfile.name !== "Profile") || sessionStorage.getItem("ib_active_user_email") || localStorage.getItem("ib_active_user_email"));
               if (!isAdmin && !isLoggedInUser) {
                 return (
                   <button
@@ -2095,13 +2095,23 @@ function syncNativeProfileAndDrawerState(isAdmin, currentUser) {
       const txt = (btn.innerText || "").trim();
       if (!txt || /all cities|turn payment|admin:/i.test(txt)) continue;
 
-      if (!isAdmin && (!currentUser || !currentUser.email || !currentUser.email.includes("@"))) {
+      const hasAnyEmail = Boolean(
+        (currentUser && currentUser.email && currentUser.email.includes("@")) ||
+        sessionStorage.getItem("ib_active_user_email") ||
+        localStorage.getItem("ib_active_user_email")
+      );
+      if (!isAdmin && !hasAnyEmail) {
+        btn.style.display = "";
         btn.removeAttribute("data-ib-user-pill");
         if (btn.getAttribute("data-ib-guest-pill") !== "true") {
           btn.setAttribute("data-ib-guest-pill", "true");
           btn.innerHTML = '<span>Log in</span>';
         }
-      } else if (!isAdmin && currentUser) {
+      } else if (!isAdmin && hasAnyEmail) {
+        if (/^log\s*in$/i.test(txt)) {
+          btn.style.display = "none";
+          continue;
+        }
         btn.removeAttribute("data-ib-guest-pill");
         if (btn.getAttribute("data-ib-user-pill") !== "Profile-Badge") {
           btn.setAttribute("data-ib-user-pill", "Profile-Badge");
@@ -3346,6 +3356,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
