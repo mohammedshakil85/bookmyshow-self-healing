@@ -287,25 +287,24 @@ function BaseApp() {
           if (!b || b.id === "ib-user-header-signout" || b.id === "ib-user-drawer-signout" || b.id === "ib-user-gmail-signout-btn" || b.getAttribute("data-ib-icon-profile") === "1") return;
           const r = b.getBoundingClientRect();
           const txt = (b.innerText || b.textContent || "").replace(/\s+/g, " ").trim();
-          if (r.top >= 0 && r.top < 180 && txt.length > 0 && txt.length <= 32 && !/search|cities|all|turn payment|admin:/i.test(txt)) {
-            if (/^log\s*in(\s*\/\s*sign\s*up)?$/i.test(txt)) {
-              if (signed) {
-                b.style.setProperty("display", "none", "important");
-              } else if (!keptLogin) {
-                keptLogin = true;
-                b.style.removeProperty("display");
-              } else {
-                b.style.setProperty("display", "none", "important");
-              }
-            } else if (/^profile(\s*\d+)?$/i.test(txt) || b.getAttribute("data-ib-styled-profile") === "1") {
-              if (!signed) {
-                b.style.setProperty("display", "none", "important");
-              } else if (!keptProfile) {
-                keptProfile = true;
-                b.style.removeProperty("display");
-              } else {
-                b.style.setProperty("display", "none", "important");
-              }
+          if (!txt || txt.length > 32 || /search|cities|all|turn payment|admin:/i.test(txt)) return;
+          if (/^log\s*in(\s*\/\s*sign\s*up)?$/i.test(txt)) {
+            if (signed) {
+              b.style.setProperty("display", "none", "important");
+            } else if (!keptLogin) {
+              keptLogin = true;
+              b.style.removeProperty("display");
+            } else {
+              b.style.setProperty("display", "none", "important");
+            }
+          } else if (r.top >= 0 && r.top < 180 && (/^profile(\s*\d+)?$/i.test(txt) || b.getAttribute("data-ib-styled-profile") === "1")) {
+            if (!signed) {
+              b.style.setProperty("display", "none", "important");
+            } else if (!keptProfile) {
+              keptProfile = true;
+              b.style.removeProperty("display");
+            } else {
+              b.style.setProperty("display", "none", "important");
             }
           }
         });
@@ -1231,7 +1230,7 @@ function BaseApp() {
                           localStorage.removeItem(k);
                           sessionStorage.removeItem(k);
                         });
-                        window.google?.accounts?.id?.disableAutoSelect?.();
+                        window.google?.accounts?.id?.disableAutoSelect?.(); if (typeof window.__ibSyncHeaderAuthUI === "function") window.__ibSyncHeaderAuthUI();
                       } catch (_) {}
                       try { window.dispatchEvent(new CustomEvent("ib_user_session_changed", { detail: { email: "" } })); } catch (_) {}
                       try {
@@ -1881,7 +1880,7 @@ function loadActiveUser() {
       ["ib_pure_user_session_v1", "ib_active_user_v1", "ib_google_user", "ib_user_profile", "google_user", "ib_auth_user", "user_profile", "logged_in_user", "gis_credential"].forEach((k) => {
         try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (_) {}
       });
-      try { window.google?.accounts?.id?.disableAutoSelect?.(); } catch (_) {}
+      try { window.google?.accounts?.id?.disableAutoSelect?.(); if (typeof window.__ibSyncHeaderAuthUI === "function") window.__ibSyncHeaderAuthUI(); } catch (_) {}
       localStorage.setItem(resetFlag, "1");
       return null;
     }
@@ -3411,6 +3410,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
