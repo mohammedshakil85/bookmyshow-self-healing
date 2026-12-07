@@ -217,7 +217,7 @@ function BaseApp() {
               .trim()
               .toLowerCase();
         if (em) {
-          setSavedProfile({ email: em });
+          setSavedProfile((prev) => ({ ...(prev || {}), email: em, name: (prev && prev.name) || userName || undefined }));
           setUserEmail(em);
         } else {
           setSavedProfile(null);
@@ -422,7 +422,6 @@ function BaseApp() {
     if (!hasEmailOrGoogle) {
       setGatewayAlert("Please sign in with Google or save your Email ID before booking seats.");
       try { window.dispatchEvent(new CustomEvent("ib_open_login_modal")); } catch (_) {}
-      setProfileOpen(true);
       return;
     }
 
@@ -2725,6 +2724,7 @@ function syncUserPageInlineAuth() {
       try {
         localStorage.setItem("ib_user_profile", JSON.stringify(signedUser));
         localStorage.setItem("ib_google_user", JSON.stringify(signedUser));
+        try { window.dispatchEvent(new CustomEvent("ib_user_session_changed", { detail: { email: signedUser.email, name: signedUser.name } })); } catch (_) {}
       } catch (_) {}
 
       for (const inp of Array.from(document.querySelectorAll("input, textarea"))) {
@@ -3231,6 +3231,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
