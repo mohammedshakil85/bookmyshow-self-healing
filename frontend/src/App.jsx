@@ -335,7 +335,7 @@ function BaseApp() {
     window.addEventListener("ib_user_session_changed", bumpSessionTick);
     window.addEventListener("storage", bumpSessionTick);
     window.addEventListener("focus", bumpSessionTick);
-    const authPoll = null;
+    const authPoll = setInterval(runInlineAuthSync, 500);
     return () => {
       if (authPoll) clearInterval(authPoll);
       window.removeEventListener("ib_user_session_changed", onSessionEvt);
@@ -3392,6 +3392,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
