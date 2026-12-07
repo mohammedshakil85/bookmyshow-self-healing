@@ -338,6 +338,11 @@ function BaseApp() {
     const authPoll = setInterval(runInlineAuthSync, 100);
     return () => {
       if (authPoll) clearInterval(authPoll);
+      if (rafId && typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
+      localStorage.setItem = origSetItem;
+      localStorage.removeItem = origRemoveItem;
+      sessionStorage.setItem = origSsSetItem;
+      sessionStorage.removeItem = origSsRemoveItem;
       window.removeEventListener("ib_user_session_changed", onSessionEvt);
       window.removeEventListener("storage", onSessionEvt);
       window.removeEventListener("ib_user_session_changed", bumpSessionTick);
@@ -3392,6 +3397,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
