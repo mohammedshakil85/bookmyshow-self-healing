@@ -980,6 +980,22 @@ function BaseApp() {
               </button>
             </div>
 
+            {!isAdmin && (
+              <div className="bg-zinc-950 p-3.5 rounded-2xl border border-zinc-800 space-y-2">
+                <p className="text-[11px] text-zinc-400">Fast sign-in with auto-save</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileOpen(false);
+                    setShowLoginModal(true);
+                  }}
+                  className="w-full py-2.5 px-3 rounded-xl bg-white hover:bg-zinc-100 text-zinc-900 text-xs font-bold flex items-center justify-center gap-2 transition"
+                >
+                  <span>Continue with Google / Sign In</span>
+                </button>
+              </div>
+            )}
+
             {/* Editable Profile Form Stored in Profile Icon */}
             <form onSubmit={handleSaveProfile} className="space-y-3 bg-zinc-950 p-4 rounded-2xl border border-zinc-800">
               <p className="text-xs font-bold text-zinc-200 flex items-center gap-1.5">
@@ -3192,4 +3208,5 @@ export default function App() {
     </>
   );
 }
+
 
