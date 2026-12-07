@@ -316,12 +316,17 @@ function BaseApp() {
       setTimeout(runInlineAuthSync, 300);
     };
     window.addEventListener("ib_user_session_changed", onSessionEvt);
-    window.addEventListener("storage", onSessionEvt);
+    window.addEventListener("storage", onSessionEvt);`n    const bumpSessionTick = () => {
+      try { setSessionSyncTick((t) => t + 1); } catch (_) {}
+    };
+    window.addEventListener("ib_user_session_changed", bumpSessionTick);
+    window.addEventListener("storage", bumpSessionTick);
+    window.addEventListener("focus", bumpSessionTick);
     const authPoll = null;
     return () => {
       if (authPoll) clearInterval(authPoll);
       window.removeEventListener("ib_user_session_changed", onSessionEvt);
-      window.removeEventListener("storage", onSessionEvt);
+      window.removeEventListener("storage", onSessionEvt);`n      window.removeEventListener("ib_user_session_changed", bumpSessionTick);`n      window.removeEventListener("storage", bumpSessionTick);`n      window.removeEventListener("focus", bumpSessionTick);
       if (window.__ibSyncUserSession === applyUserEmailSync) delete window.__ibSyncUserSession;
     };
   }, []);
@@ -858,7 +863,22 @@ function BaseApp() {
 
             {/* Profile / Log in Button (Live React State - No Refresh or DOM Mutation Crash) */}
             {(() => {
-              const isLoggedInUser = !isAdmin && Boolean((savedProfile?.email && savedProfile.email.includes("@")) || (userEmail && userEmail.includes("@")) || (savedProfile?.name && savedProfile.name !== "Profile") || sessionStorage.getItem("ib_active_user_email") || localStorage.getItem("ib_active_user_email"));
+              const isLoggedInUser = !isAdmin && (() => {
+  if (sessionStorage.getItem("ib_user_signed_out_v1") === "1") return false;
+  if ((savedProfile?.email && savedProfile.email.includes("@")) || (userEmail && userEmail.includes("@"))) return true;
+  if (sessionStorage.getItem("ib_active_user_email") || localStorage.getItem("ib_active_user_email")) return true;
+  for (const k of ["ib_google_user", "ib_user_profile", "ibs_user_profile", "ib_active_user_v1", "ib_pure_user_session_v1", "google_user", "ib_auth_user"]) {
+    try {
+      const raw = localStorage.getItem(k);
+      if (!raw) continue;
+      if (raw.includes("@")) return true;
+      const obj = JSON.parse(raw);
+      const em = String(obj?.email || obj?.user?.email || "").trim();
+      if (em.includes("@")) return true;
+    } catch (_) {}
+  }
+  return false;
+})();
               if (!isAdmin && !isLoggedInUser) {
                 return (
                   <button
@@ -3356,6 +3376,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
