@@ -3004,6 +3004,8 @@ export default function App() {
   React.useEffect(() => {
     window.__IB_REAL_PAYMENT_ENABLED__ = ibRealPaymentEnabled;
     window.__IB_OPEN_LOGIN__ = () => setShowLoginModal(true);
+    const onOpenLoginEvt = () => setShowLoginModal(true);
+    window.addEventListener("ib_open_login_modal", onOpenLoginEvt);
     window.__IB_EXTRACT_SHOW__ = extractSelectedShowContext;
     window.__IB_OPEN_CHECKOUT__ = async (meta) => {
       const isOpen = await checkRemotePaymentBreakerOpen();
