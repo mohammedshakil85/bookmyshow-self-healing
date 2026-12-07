@@ -987,7 +987,11 @@ function BaseApp() {
                   type="button"
                   onClick={() => {
                     setProfileOpen(false);
-                    setShowLoginModal(true);
+                    if (typeof setShowLoginModal === "function") {
+                      setShowLoginModal(true);
+                    } else {
+                      try { window.dispatchEvent(new CustomEvent("ib_open_login_modal")); } catch (_) {}
+                    }
                   }}
                   className="w-full py-2.5 px-3 rounded-xl bg-white hover:bg-zinc-100 text-zinc-900 text-xs font-bold flex items-center justify-center gap-2 transition"
                 >
@@ -3208,5 +3212,6 @@ export default function App() {
     </>
   );
 }
+
 
 
