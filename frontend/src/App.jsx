@@ -3329,7 +3329,7 @@ export default function App() {
         label.includes("proceed to pay") ||
         label.includes("confirm payment") ||
         label.includes("complete payment") ||
-        /^pay\s*(?|₹|\$)?/.test(label);
+        /^pay\s*(?:\u20b9|\$)?/.test(label);
 
       if (!isPayAction) return;
 
@@ -3485,6 +3485,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
