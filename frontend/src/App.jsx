@@ -581,11 +581,18 @@ const isValidUpiHandle = (val) => {
         setSelectedMovieId(null);
         setSelectedSeats([]);
         selectedSeatsRef.current = [];
+        try {
+          Object.keys(localStorage).forEach((k) => {
+            if (/booking|recent|ticket|seat/i.test(k) && !/upi|merchant|admin_auth|token/i.test(k)) {
+              localStorage.removeItem(k);
+            }
+          });
+        } catch (_) {}
         await fetchMovies();
         setGatewayAlert({
           type: "ok",
-          title: "All Theatre Seats Opened",
-          msg: "Every seat across all shows has been unlocked and reopened for booking!",
+          title: "All Theatre Seats & Bookings Reset",
+          msg: "Every seat lock, user booking record, and recent booking entry has been cleared for a fresh start!",
         });
       }
     } catch {}

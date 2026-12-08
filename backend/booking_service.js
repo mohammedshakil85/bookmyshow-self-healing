@@ -143,9 +143,10 @@ app.post("/api/movies/reseed", async (req, res) => {
 app.post("/api/seats/reset", async (req, res) => {
   try {
     await Movie.updateMany({}, { $set: { bookedSeats: [], lockedSeatIds: [], lockedSeats: [] } });
-    res.json({ reset: true, message: "All theatre seats opened across all 30 shows!" });
-  } catch {
-    res.status(500).json({ message: "Failed to reset seats" });
+    await Booking.deleteMany({});
+    res.json({ reset: true, message: "All theatre seats, locks, and booking records cleared across all shows!" });
+  } catch (err) {
+    res.status(500).json({ message: "Failed to reset seats and bookings" });
   }
 });
 
