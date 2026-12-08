@@ -679,16 +679,25 @@ const isValidUpiHandle = (val) => {
         }),
       });
       const holdData = await holdRes.json();
-      if (!holdRes.ok) {
-        setConflictModal({
-          title: "Seat Unavailable — Payment Blocked",
-          seats: [...selectedSeats],
-          amount: totalAmount,
-          msg:
-            holdData.message ||
-            "Another user locked or booked this seat a microsecond earlier. Your payment was NOT processed!",
-        });
-        await fetchMovies();
+            if (!holdRes.ok) {
+        const errText = String(holdData.message || holdData.error || "");
+        const isGatewayLoad =
+          holdRes.status === 503 ||
+          holdRes.status === 429 ||
+          holdRes.status >= 500 ||
+          /circuit|breaker|gateway|overload|heal|unavailable/i.test(errText);
+        if (isGatewayLoad && typeof setBreakerWaitSeconds === "function") {
+          setBreakerWaitSeconds(5);
+        } else {
+          setConflictModal({
+            title: "Seat Unavailable — Payment Blocked",
+            seats: [...selectedSeats],
+            amount: totalAmount,
+            msg:
+              holdData.message ||
+              "Another user locked or booked this seat a microsecond earlier. Your payment was NOT processed!",
+          });
+        }
         setLoading(false);
         return;
       }
