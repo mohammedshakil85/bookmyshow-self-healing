@@ -817,13 +817,6 @@ const isValidUpiHandle = (val) => {
     return matchesSearch && matchesCity && matchesLang && matchesCat;
   });
 
-  const activeEmailNow = getActiveUserEmailForTickets();
-  const effectiveTicketIds = activeEmailNow ? readTicketsForEmail(activeEmailNow) : [];
-  const myBookings = activeEmailNow
-    ? bookings.filter((b) => {
-        if (!b || b.isAdminPass === true || b.bookedByRole === "admin") return false;
-        const bEm = String(b?.userEmail || b?.email || "").trim().toLowerCase();
-        if (bEm) return bEm === activeEmailNow;
   const activeEmailNow = String(getActiveUserEmailForTickets() || "").trim().toLowerCase();
   const effectiveTicketIds = activeEmailNow ? readTicketsForEmail(activeEmailNow) : [];
   const myBookings = activeEmailNow
