@@ -2196,7 +2196,15 @@ function syncNativeProfileAndDrawerState(isAdmin, currentUser) {
         sessionStorage.getItem("ib_active_user_email") ||
         localStorage.getItem("ib_active_user_email")
       );
-      if (!isAdmin && !hasAnyEmail) { btn.removeAttribute("data-ib-user-pill"); } else if (!isAdmin && hasAnyEmail) { if (/^log\s*in$/i.test(txt)) { btn.style.setProperty("display", "none", "important"); } }
+      if (!isAdmin && !hasAnyEmail) {
+        btn.style.display = "";
+        btn.removeAttribute("data-ib-user-pill");
+      } else if (!isAdmin && hasAnyEmail) {
+        if (/^log\s*in$/i.test(txt)) {
+          btn.style.setProperty("display", "none", "important");
+        }
+      }
+    }
 
     // Inside side drawer: if NOT logged in (and not admin), hide Personal Details & Stored Tickets until user logs in
     const personalHeader = Array.from(document.querySelectorAll("h1,h2,h3,h4,div,span")).find(
@@ -3441,6 +3449,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
