@@ -3367,6 +3367,35 @@ export default function App() {
     <>
       <BaseApp />
 
+      {breakerWaitSeconds > 0 && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Please wait to book seats"
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/75 backdrop-blur-sm px-4"
+        >
+          <div className="w-full max-w-sm rounded-2xl bg-zinc-950 border border-rose-500/40 p-6 text-center shadow-2xl space-y-4">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-500/15 border border-rose-500/40 text-rose-400 text-lg font-black">
+              {breakerWaitSeconds}s
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-base font-bold text-white">
+                Please wait for 5 sec to book your seats
+              </h3>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                High traffic / gateway recovery is in progress. Please wait {breakerWaitSeconds}s before booking so requests don&apos;t overload the network.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setBreakerWaitSeconds(0)}
+              className="w-full py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-semibold text-zinc-300 transition cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
       <AdminPaymentGate
         enabled={ibRealPaymentEnabled}
         onToggle={toggleIbRealPayment}
@@ -3449,6 +3478,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
