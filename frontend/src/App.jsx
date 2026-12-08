@@ -717,11 +717,12 @@ const isValidUpiHandle = (val) => {
         }).catch(() => {});
       }
 
-      if (payRes.status === 503) {
+      if (payRes.status === 503 || payRes.status === 429 || payRes.status >= 500) {
+        if (typeof setBreakerWaitSeconds === "function") setBreakerWaitSeconds(5);
         setGatewayAlert({
           type: "circuit",
-          title: "Circuit Breaker OPEN (HTTP 503 Fail-Fast)",
-          msg: "Payment service crashed! Self-Healing Gateway blocked payment retries and will auto-recover after 5s cooldown.",
+          title: `Circuit Breaker / Gateway Guard (HTTP ${payRes.status})`,
+          msg: "High load or upstream failure detected! Gateway triggered a 5s recovery countdown and will auto-heal.",
         });
         setLoading(false);
         return;
@@ -2052,7 +2053,11 @@ async function checkRemotePaymentBreakerOpen() {
         clearTimeout(tid);
         if (!res.ok) continue;
         const txt = await res.text();
-        if (/bms_payment[\s\S]{0,200}OPEN/i.test(txt) || /"state"\s*:\s*"OPEN"/i.test(txt) || /"circuit_state"\s*:\s*"OPEN"/i.test(txt)) {
+        if (
+          /(?:bms_payment|bms_booking)[\s\S]{0,260}(?:"state"\s*:\s*"OPEN"|OPEN|TRIPPED)/i.test(txt) ||
+          /"state"\s*:\s*"OPEN"/i.test(txt) ||
+          /"circuit_state"\s*:\s*"OPEN"/i.test(txt)
+        ) {
           window.__BMS_CB_OPEN__ = true;
           return true;
         }
@@ -2065,15 +2070,19 @@ async function checkRemotePaymentBreakerOpen() {
 async function triggerRemoteGatewayHeal() {
   window.__BMS_CB_OPEN__ = false;
   const healPaths = ["/api/heal", "/heal", "/api/reset", "/api/circuit-breaker/reset"];
-  for (const hp of healPaths) {
-    try {
-      await fetch(GATEWAY_ORIGIN + hp, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ service: "bms_payment" })
-      });
-    } catch (_) {}
+  const services = ["bms_booking", "bms_payment"];
+  for (const svc of services) {
+    for (const hp of healPaths) {
+      try {
+        await fetch(GATEWAY_ORIGIN + hp, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ service: svc })
+        });
+      } catch (_) {}
+    }
   }
+  window.dispatchEvent(new CustomEvent("ib_gateway_healed"));
 }
 
 function extractSelectedShowContext(triggerBtn) {
