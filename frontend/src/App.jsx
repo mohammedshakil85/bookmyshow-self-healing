@@ -1965,7 +1965,10 @@ function loadLockedSeats() {
   }
 }
 
-function lockBookedSeatsInStore(title, seatsCsv) {
+function lockBookedSeatsInStore(title, seatsCsv, opts = {}) {
+  if (typeof window !== "undefined" && window.__IB_REAL_PAYMENT_ENABLED__ && !opts.verified && !opts.isAdminPass) {
+    return loadLockedSeats();
+  }
   const map = loadLockedSeats();
   const movieKey = String(title || "show").trim().toLowerCase();
   const existing = new Set(Array.isArray(map[movieKey]) ? map[movieKey] : []);
@@ -3515,8 +3518,15 @@ export default function App() {
         checkoutSession={ibCheckoutSession}
         onCloseCheckout={() => setIbCheckoutSession(null)}
         onPaymentSuccess={(pass) => {
+          const realPayActive = Boolean(typeof window !== "undefined" && window.__IB_REAL_PAYMENT_ENABLED__);
+          if (realPayActive && !pass?.isAdminPass && !pass?.paymentVerified) {
+            return;
+          }
           const updatedBookings = saveBookingRecord(pass);
-          const updatedLocks = lockBookedSeatsInStore(pass.title, pass.seats);
+          const updatedLocks = lockBookedSeatsInStore(pass.title, pass.seats, {
+            verified: Boolean(pass?.paymentVerified),
+            isAdminPass: Boolean(pass?.isAdminPass),
+          });
           setAllBookings(updatedBookings);
           setLockedSeatsMap(updatedLocks);
           injectRecentFeedIntoExistingGrid(updatedBookings);
