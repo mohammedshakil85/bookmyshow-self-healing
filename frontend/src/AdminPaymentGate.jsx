@@ -180,6 +180,7 @@ export default function AdminPaymentGate({
   const [cardExpiry, setCardExpiry] = React.useState("");
   const [cardCvv, setCardCvv] = React.useState("");
   const [realPayConfirmed, setRealPayConfirmed] = React.useState(false);
+  const [paymentTxnRef, setPaymentTxnRef] = React.useState("");
   const [bankName, setBankName] = React.useState("HDFC Bank");
   const [processing, setProcessing] = React.useState(false);
   const [payError, setPayError] = React.useState("");
@@ -388,14 +389,25 @@ export default function AdminPaymentGate({
             contact: isAdmin ? LOCKED_ADMIN.phone : customerPhone.trim()
           },
           theme: { color: "#e11d48" },
-          handler: () => onDone(true),
+          handler: (resp) => {
+            if (resp && resp.razorpay_payment_id) {
+              setPaymentTxnRef(String(resp.razorpay_payment_id));
+              onDone(true);
+            } else {
+              onDone(false);
+            }
+          },
           modal: { ondismiss: () => onDone(false) }
         });
         rzp.open();
         return;
-      } catch (_) {}
+      } catch (err) {
+        onDone(false);
+        return;
+      }
     }
-    setTimeout(() => onDone(true), 650);
+    setPayError("Real Razorpay checkout is not configured or unavailable. Complete real payment or use verified payment details.");
+    onDone(false);
   };
 
   const handleCompletePayment = (e) => {
@@ -438,8 +450,8 @@ export default function AdminPaymentGate({
         setPayError("Please select a bank before proceeding with card/bank payment.");
         return;
       }
-      if (cardDigits.length < 4) {
-        setPayError("Please enter a valid card number or last 4 digits.");
+      if (cardDigits.length < 12) {
+        setPayError("Please enter a valid full card/bank account number (at least 12 digits) for real payment.");
         return;
       }
       if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(cardExpiry.trim())) {
@@ -451,8 +463,15 @@ export default function AdminPaymentGate({
         return;
       }
     }
+    if (method === "UPI_QR" || method === "UPI_ID" || method === "CARD") {
+      const cleanRef = paymentTxnRef.trim();
+      if (!/^[A-Za-z0-9_-]{10,40}$/.test(cleanRef)) {
+        setPayError("Enter a valid real Bank / UPI Transaction / UTR reference ID (10+ characters) after completing payment.");
+        return;
+      }
+    }
     if ((method === "UPI_QR" || method === "RAZORPAY" || method === "UPI_ID" || method === "CARD") && !realPayConfirmed) {
-      setPayError("Payment is still pending. Please complete and confirm the real payment before issuing the ticket.");
+      setPayError("Payment is still pending. Complete the real payment and confirm before issuing the ticket or sending email.");
       return;
     }
 
@@ -475,7 +494,7 @@ export default function AdminPaymentGate({
     if (method === "RAZORPAY") {
       openRazorpayIfAvailable(tempId, amountVal, titleVal, finalize);
     } else {
-      setTimeout(() => finalize(true), 650);
+      finalize(true);
     }
   };
 
@@ -1159,6 +1178,18 @@ export default function AdminPaymentGate({
               </div>
             )}
 
+            {enabled && method !== "RAZORPAY" && (
+              <div className="space-y-1 text-xs">
+                <label className="text-neutral-300 block">Bank / UPI Transaction / UTR Reference *</label>
+                <input
+                  type="text"
+                  value={paymentTxnRef}
+                  onChange={(e) => setPaymentTxnRef(e.target.value)}
+                  placeholder="e.g. 634219847521 (real bank/UPI UTR)"
+                  className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
+                />
+              </div>
+            )}
             {enabled && (
               <label className="flex items-start gap-2.5 rounded-xl bg-white/5 border border-white/10 p-3 text-xs text-neutral-200 cursor-pointer select-none">
                 <input
@@ -1299,5 +1330,6 @@ export default function AdminPaymentGate({
     </>
   );
 }
+
 
 
