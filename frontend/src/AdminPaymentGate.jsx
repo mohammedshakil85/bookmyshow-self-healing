@@ -933,7 +933,7 @@ export default function AdminPaymentGate({
     : "";
 
   const rawAmt = (!enabled ? "₹0" : checkoutSession?.amount || "₹240");
-  const displayAmount = (isRealPayOn && !isAdmin && (!rawAmt || /^??0(.0+)?$/.test(String(rawAmt).trim()))) ? ((checkoutSession && checkoutSession.amount) || "?240") : rawAmt;
+  const displayAmount = (isRealPayOn && !isAdmin && (!rawAmt || /^[\u20b9]?0(\.0+)?$/.test(String(rawAmt).trim()))) ? ((checkoutSession && checkoutSession.amount) || "?240") : rawAmt;
 
   return (
     <>
