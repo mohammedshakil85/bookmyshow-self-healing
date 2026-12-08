@@ -3133,6 +3133,18 @@ export default function App() {
   const [ibCheckoutSession, setIbCheckoutSession] = React.useState(null);
   const [pendingCheckoutCtx, setPendingCheckoutCtx] = React.useState(null);
   const [ibTicketPass, setIbTicketPass] = React.useState(null);
+  const getActiveUserEmailForTickets = () => {
+    try {
+      if (sessionStorage.getItem("ib_user_signed_out_v1") === "1") return "";
+      const sEm = String(sessionStorage.getItem("ib_active_user_email") || "").trim().toLowerCase();
+      if (sEm.includes("@")) return sEm;
+      const lEm = String(localStorage.getItem("ib_active_user_email") || "").trim().toLowerCase();
+      if (lEm.includes("@")) return lEm;
+      const p = JSON.parse(localStorage.getItem("ibs_user_profile") || "null");
+      if (p && p.email && String(p.email).includes("@")) return String(p.email).trim().toLowerCase();
+    } catch (_) {}
+    return "";
+  };
   const [breakerWaitSeconds, setBreakerWaitSeconds] = React.useState(0);
   const [allBookings, setAllBookings] = React.useState(() => loadAllBookings());
   const [lockedSeatsMap, setLockedSeatsMap] = React.useState(() => loadLockedSeats());
@@ -3484,6 +3496,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
