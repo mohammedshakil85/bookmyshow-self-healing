@@ -565,8 +565,14 @@ export default function AdminPaymentGate({
         return;
       }
     }
+    if (isRealPayOn && !isAdmin && !realPayConfirmed) {
+      setProcessing(false);
+      setPayError("");
+      return;
+    }
     if ((method === "UPI_QR" || method === "RAZORPAY" || method === "UPI_ID" || method === "CARD") && !realPayConfirmed) {
-      setPayError("Payment is still pending. Complete the real payment and confirm before issuing the ticket or sending email.");
+      setProcessing(false);
+      setPayError("Complete the UPI QR payment first. Seats are not locked and no ticket is issued until payment is verified.");
       return;
     }
 
@@ -926,7 +932,8 @@ export default function AdminPaymentGate({
       })
     : "";
 
-  const displayAmount = !enabled ? "₹0" : checkoutSession?.amount || "₹240";
+  const rawAmt = (!enabled ? "₹0" : checkoutSession?.amount || "₹240");
+  const displayAmount = (isRealPayOn && !isAdmin && (!rawAmt || /^??0(.0+)?$/.test(String(rawAmt).trim()))) ? ((checkoutSession && checkoutSession.amount) || "?240") : rawAmt;
 
   return (
     <>
@@ -1330,7 +1337,7 @@ export default function AdminPaymentGate({
                 disabled={processing}
                 className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-xs font-bold text-white cursor-pointer"
               >
-                {processing ? "Processing payment..." : `Pay & Book (${displayAmount})`}
+                {isRealPayOn && !isAdmin ? `Show UPI QR (${displayAmount})` : (processing ? "Processing payment..." : `Pay & Book (${displayAmount})`)}
               </button>
             </div>)}
           </form>
