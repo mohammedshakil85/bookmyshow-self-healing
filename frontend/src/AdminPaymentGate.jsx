@@ -1170,7 +1170,7 @@ export default function AdminPaymentGate({
               ))}
             </div>
 
-            {method === "UPI_QR" && (
+            {(!isRealPayOn ? method === "UPI_QR" : isValidStrictUpi(upiId)) && (
               <div className="rounded-2xl bg-white text-slate-900 p-4 flex flex-col items-center text-center space-y-2.5">
                 <div className="text-sm font-extrabold text-slate-900">Pay InstantShow</div>
                 <div className="flex items-center gap-2 text-[11px] bg-slate-100 px-3 py-1 rounded-full border border-slate-200">
