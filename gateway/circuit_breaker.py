@@ -11,6 +11,9 @@ class CircuitBreaker:
         return state != "OPEN"
 
     async def record_success(self, service: str):
+        state = await self.redis.get(f"cb:{service}:state")
+        if state == "OPEN":
+            return
         await self.redis.delete(f"cb:{service}:failures")
         await self.redis.set(f"cb:{service}:state", "CLOSED")
 
