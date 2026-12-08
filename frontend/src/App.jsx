@@ -3243,7 +3243,7 @@ export default function App() {
     window.addEventListener("ib_open_login_modal", onOpenLoginEvt);
     window.__IB_EXTRACT_SHOW__ = extractSelectedShowContext;
     window.__IB_OPEN_CHECKOUT__ = async (meta) => {
-      const isOpen = await checkRemotePaymentBreakerOpen();
+      const isOpen = Boolean(window.__BMS_CB_OPEN__ === true || (await checkRemotePaymentBreakerOpen()));
       if (isOpen) {
         setBreakerWaitSeconds(5);
         return;
@@ -3307,7 +3307,6 @@ export default function App() {
       const label = (btn.innerText || btn.textContent || "").trim().toLowerCase();
       if (
         label.includes("turn payment") ||
-        label.includes("") ||
         label.includes("sign in") ||
         label.includes("sign out") ||
         label.includes("continue with") ||
@@ -3333,7 +3332,7 @@ export default function App() {
 
       if (!isPayAction) return;
 
-      const isOpen = await checkRemotePaymentBreakerOpen();
+      const isOpen = Boolean(window.__BMS_CB_OPEN__ === true || (await checkRemotePaymentBreakerOpen()));
       if (isOpen) {
         e.preventDefault();
         e.stopPropagation();
@@ -3485,6 +3484,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
