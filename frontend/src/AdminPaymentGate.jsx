@@ -351,7 +351,7 @@ export default function AdminPaymentGate({
       });
     const qrTimer = setTimeout(() => {
       if (active) setCheckoutQrUrl("");
-    }, 25000);
+    }, 10000);
     return () => {
       active = false;
       clearTimeout(qrTimer);
