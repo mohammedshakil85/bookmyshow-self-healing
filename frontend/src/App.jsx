@@ -960,7 +960,7 @@ function BaseApp() {
                 return (
                   <button
                     type="button"
-                    onClick={() => {  try { sessionStorage.removeItem("ib_user_signed_out_v1"); } catch (_) {}  try { delete window.__IB_SIGNED_OUT__; } catch (_) {}  if (typeof setShowLoginModal === "function") {    setShowLoginModal(true);    return;  }  if (typeof window.__IB_OPEN_LOGIN__ === "function") {    window.__IB_OPEN_LOGIN__();    return;  }  try { window.dispatchEvent(new CustomEvent("ib_open_login_modal")); } catch (_) {}}} onPointerDown={() => {  try { sessionStorage.removeItem("ib_user_signed_out_v1"); } catch (_) {}  try { delete window.__IB_SIGNED_OUT__; } catch (_) {}  if (typeof setShowLoginModal === "function") {    setShowLoginModal(true);    return;  }  if (typeof window.__IB_OPEN_LOGIN__ === "function") {    window.__IB_OPEN_LOGIN__();    return;  }  try { window.dispatchEvent(new CustomEvent("ib_open_login_modal")); } catch (_) {}}}
+                    onClick={() => { try { sessionStorage.removeItem("ib_user_signed_out_v1"); } catch (_) {} try { delete window.__IB_SIGNED_OUT__; } catch (_) {} if (typeof setShowLoginModal === "function") { setShowLoginModal(true); return; } if (typeof window.__IB_OPEN_LOGIN__ === "function") { window.__IB_OPEN_LOGIN__(); return; } try { window.dispatchEvent(new CustomEvent("ib_open_login_modal")); } catch (_) {} }}
                     className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-rose-500/60 transition text-xs font-semibold text-zinc-200"
                     title="Log in to your account"
                   >
@@ -2196,21 +2196,7 @@ function syncNativeProfileAndDrawerState(isAdmin, currentUser) {
         sessionStorage.getItem("ib_active_user_email") ||
         localStorage.getItem("ib_active_user_email")
       );
-      if (!isAdmin && !hasAnyEmail) {
-        btn.style.display = "";
-        btn.removeAttribute("data-ib-user-pill");
-      } else if (!isAdmin && hasAnyEmail) {
-        if (/^log\s*in$/i.test(txt)) {
-          btn.style.display = "none";
-          continue;
-        }
-        btn.removeAttribute("data-ib-guest-pill");
-        if (btn.getAttribute("data-ib-user-pill") !== "Profile-Badge") {
-          btn.setAttribute("data-ib-user-pill", "Profile-Badge");
-          btn.innerHTML = `<span style="display:inline-flex;align-items:center;gap:8px;"><span style="width:24px;height:24px;border-radius:9999px;background:linear-gradient(135deg,#f43f5e,#8b5cf6);color:#ffffff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 2px 8px rgba(139,92,246,0.35);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="7" r="4"/></svg></span><span>Profile</span></span>`;
-        }
-      }
-    }
+      if (!isAdmin && !hasAnyEmail) { btn.removeAttribute("data-ib-user-pill"); } else if (!isAdmin && hasAnyEmail) { if (/^log\s*in$/i.test(txt)) { btn.style.setProperty("display", "none", "important"); } }
 
     // Inside side drawer: if NOT logged in (and not admin), hide Personal Details & Stored Tickets until user logs in
     const personalHeader = Array.from(document.querySelectorAll("h1,h2,h3,h4,div,span")).find(
@@ -3455,6 +3441,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
