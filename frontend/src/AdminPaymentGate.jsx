@@ -177,6 +177,9 @@ export default function AdminPaymentGate({
   const [method, setMethod] = React.useState("UPI_QR");
   const [upiId, setUpiId] = React.useState("guest@okicici");
   const [cardLast4, setCardLast4] = React.useState("4242");
+  const [cardExpiry, setCardExpiry] = React.useState("");
+  const [cardCvv, setCardCvv] = React.useState("");
+  const [realPayConfirmed, setRealPayConfirmed] = React.useState(false);
   const [bankName, setBankName] = React.useState("HDFC Bank");
   const [processing, setProcessing] = React.useState(false);
   const [payError, setPayError] = React.useState("");
@@ -1296,4 +1299,5 @@ export default function AdminPaymentGate({
     </>
   );
 }
+
 
