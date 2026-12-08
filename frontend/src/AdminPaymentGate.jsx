@@ -596,6 +596,10 @@ export default function AdminPaymentGate({
 
     if (method === "RAZORPAY") {
       openRazorpayIfAvailable(tempId, amountVal, titleVal, finalize);
+    } else if (isRealPayOn && !isAdmin) {
+      setProcessing(false);
+      setPayError("Scan the UPI QR and complete payment first. Seats are not locked until payment is verified.");
+      return;
     } else {
       finalize(true);
     }
