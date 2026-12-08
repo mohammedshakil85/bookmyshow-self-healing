@@ -15,14 +15,14 @@
     .num { font-variant-numeric: tabular-nums; }
     .panel {
       background: linear-gradient(180deg, rgba(17, 24, 39, 0.92) 0%, rgba(12, 18, 30, 0.96) 100%);
-      border: 1px solid rgba(148, 163, 184, 0.12);
+      border: 1px solid rgba(148, 163, 184, 0.13); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.02);
     }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.22); border-radius: 9999px; }
   </style>
 </head>
-<body class="min-h-screen antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+<body class="min-h-screen antialiased selection:bg-emerald-500/35 selection:text-emerald-100">
   <div class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
 
     <!-- Top Header & Action Toolbar -->
@@ -41,7 +41,7 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <select id="service-select" onchange="onServiceChange()" class="px-3 py-1.5 rounded-lg bg-slate-950/90 text-slate-100 border border-slate-700/80 text-xs sm:text-sm font-medium focus:outline-none focus:border-emerald-400/70">
+        <select id="service-select" onchange="onServiceChange()" class="px-3 py-1.5 rounded-lg bg-slate-950/90 text-slate-100 border border-slate-700/80 text-xs sm:text-sm font-medium focus:outline-none focus:border-emerald-400/80 ring-0">
           <option value="bms_booking" selected>bms_booking (:5001)</option>
           <option value="bms_payment">bms_payment (:5002)</option>
           <option value="threadwear">threadwear (:5000)</option>
