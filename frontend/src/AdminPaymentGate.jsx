@@ -1169,6 +1169,7 @@ export default function AdminPaymentGate({
                 </button>
               ))}
             </div>
+            )}
 
             {(!isRealPayOn ? method === "UPI_QR" : isValidStrictUpi(upiId)) && (
               <div className="rounded-2xl bg-white text-slate-900 p-4 flex flex-col items-center text-center space-y-2.5">
