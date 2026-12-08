@@ -1946,15 +1946,22 @@ function loadAllBookings() {
 
 function saveBookingRecord(pass) {
   if (!pass) return [];
+  const isAdminSession = Boolean(
+    pass.isAdminPass ||
+    (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("admin") === "true")
+  );
   let ownerEmail = String(pass.userEmail || pass.email || "").trim().toLowerCase();
-  if (!ownerEmail) {
+  if (!ownerEmail && !isAdminSession) {
     try {
       const p = JSON.parse(localStorage.getItem("ibs_user_profile") || "null");
       const s = JSON.parse(localStorage.getItem("ib_pure_user_session_v1") || "null");
       ownerEmail = String(p?.email || s?.email || "").trim().toLowerCase();
     } catch (_) {}
   }
-  const taggedPass = Object.assign({}, pass, ownerEmail ? { userEmail: ownerEmail } : {});
+  const taggedPass = Object.assign({}, pass, {
+    userEmail: ownerEmail || "",
+    isAdminPass: Boolean(pass.isAdminPass || isAdminSession),
+  });
   const current = loadAllBookings();
   const next = [taggedPass, ...current.filter((item) => item && item.bookingId !== pass.bookingId)].slice(0, 60);
   try {
@@ -3280,8 +3287,10 @@ export default function App() {
       isAdmin
         ? allBookings
         : allBookings.filter((b) => {
-            const em = getActiveUserEmailForTickets();
-            return em && String(b?.userEmail || b?.email || "").trim().toLowerCase() === em;
+            const em = String(getActiveUserEmailForTickets() || "").trim().toLowerCase();
+            const bEmail = String(b?.userEmail || b?.email || "").trim().toLowerCase();
+            if (!em || !bEmail || b?.isAdminPass) return false;
+            return bEmail === em;
           })
     );
       syncNativeProfileAndDrawerState(isAdmin, currentUser);
@@ -3294,8 +3303,10 @@ export default function App() {
       const ownBookings = isAdmin
         ? allBookings
         : allBookings.filter((b) => {
-            const em = getActiveUserEmailForTickets();
-            return em && String(b?.userEmail || b?.email || "").trim().toLowerCase() === em;
+            const em = String(getActiveUserEmailForTickets() || "").trim().toLowerCase();
+            const bEmail = String(b?.userEmail || b?.email || "").trim().toLowerCase();
+            if (!em || !bEmail || b?.isAdminPass) return false;
+            return bEmail === em;
           });
       if (ownBookings.length > 0) renderTopTicketBannerAboveMovies(ownBookings[0], setIbTicketPass);
     const id = setInterval(() => {
@@ -3305,8 +3316,10 @@ export default function App() {
       isAdmin
         ? allBookings
         : allBookings.filter((b) => {
-            const em = getActiveUserEmailForTickets();
-            return em && String(b?.userEmail || b?.email || "").trim().toLowerCase() === em;
+            const em = String(getActiveUserEmailForTickets() || "").trim().toLowerCase();
+            const bEmail = String(b?.userEmail || b?.email || "").trim().toLowerCase();
+            if (!em || !bEmail || b?.isAdminPass) return false;
+            return bEmail === em;
           })
     );
     }, 800);
