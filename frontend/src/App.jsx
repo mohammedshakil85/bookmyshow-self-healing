@@ -37,9 +37,57 @@ import {
 } from "lucide-react";
 
 const GATEWAY_URL = "https://bookmyshow-self-healing.onrender.com";
-const ROWS = ["A", "B", "C", "D", "E"];
-const COLS = [1, 2, 3, 4, 5, 6, 7, 8];
-const TOTAL_SEATS = ROWS.length * COLS.length;
+const DEFAULT_ROWS = ["A", "B", "C", "D", "E"];
+const DEFAULT_COLS = [1, 2, 3, 4, 5, 6, 7, 8];
+const TOTAL_SEATS = DEFAULT_ROWS.length * DEFAULT_COLS.length;
+
+function getShowSeatLayout(show) {
+  if (!show) {
+    return { rows: DEFAULT_ROWS, cols: DEFAULT_COLS, totalSeats: TOTAL_SEATS };
+  }
+  const cat = String(show.category || "").toLowerCase();
+  const title = String(show.title || "").toLowerCase();
+  const theater = String(show.theater || "").toLowerCase();
+  const hash = Array.from(String(show._id || show.title || "")).reduce(
+    (acc, ch) => acc + ch.charCodeAt(0),
+    0
+  );
+
+  if (cat.includes("sport") || /ipl|isl|kabaddi|stadium|arena/.test(title + " " + theater)) {
+    const rows = ["P", "G", "S", "N", "E", "V"];
+    const cols = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    return { rows, cols, totalSeats: rows.length * cols.length };
+  }
+  if (cat.includes("event") || /tour|concert|standup|grounds|complex|academy/.test(title + " " + theater)) {
+    const rows = ["F", "M", "B", "L", "T"];
+    const cols = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    return { rows, cols, totalSeats: rows.length * cols.length };
+  }
+  if (cat.includes("re-release") || /imax|4k|remastered/.test(title + " " + (show.showtime || "").toLowerCase())) {
+    const rows = ["R", "S", "T", "U", "V", "W"];
+    const cols = [1, 2, 3, 4, 5, 6, 7, 8];
+    return { rows, cols, totalSeats: rows.length * cols.length };
+  }
+  if (cat.includes("premier") || cat.includes("stream")) {
+    const rows = ["A", "B", "C", "D"];
+    const cols = [1, 2, 3, 4, 5, 6];
+    return { rows, cols, totalSeats: rows.length * cols.length };
+  }
+
+  const rowSets = [
+    ["A", "B", "C", "D", "E"],
+    ["A", "B", "C", "D", "E", "F"],
+    ["D", "E", "F", "G", "H"],
+  ];
+  const colSets = [
+    [1, 2, 3, 4, 5, 6, 7, 8],
+    [1, 2, 3, 4, 5, 6, 7, 8, 9],
+    [1, 2, 3, 4, 5, 6, 7],
+  ];
+  const rows = rowSets[hash % rowSets.length];
+  const cols = colSets[hash % colSets.length];
+  return { rows, cols, totalSeats: rows.length * cols.length };
+}
 
 
 const CUSTOM_POSTER_MAP = {
@@ -530,6 +578,7 @@ const isValidUpiHandle = (val) => {
         method: "POST",
       });
       if (res.ok) {
+        setSelectedMovieId(null);
         setSelectedSeats([]);
         selectedSeatsRef.current = [];
         await fetchMovies();
@@ -1396,7 +1445,7 @@ const isValidUpiHandle = (val) => {
           <div className="flex items-center gap-3 text-xs bg-zinc-950/85 border border-zinc-800 px-4 py-3 rounded-2xl shrink-0">
             <div className="text-center pr-3 border-r border-zinc-800">
               <p className="text-lg font-black text-emerald-400">
-                {movies.reduce((acc, m) => acc + Math.max(0, TOTAL_SEATS - m.bookedSeats.length), 0)}
+                {movies.reduce((acc, m) => acc + Math.max(0, getShowSeatLayout(m).totalSeats - m.bookedSeats.length), 0)}
               </p>
               <p className="text-[11px] text-zinc-400">Open Seats</p>
             </div>
@@ -1532,7 +1581,8 @@ const isValidUpiHandle = (val) => {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
               {filteredMovies.map((movie) => {
                 const active = selectedMovie?._id === movie._id;
-                const availableCount = Math.max(0, TOTAL_SEATS - movie.bookedSeats.length);
+                const showLayout = getShowSeatLayout(movie);
+                const availableCount = Math.max(0, showLayout.totalSeats - movie.bookedSeats.length);
                 return (
                   <div
                     key={movie._id}
@@ -1569,7 +1619,7 @@ const isValidUpiHandle = (val) => {
                             : "bg-rose-500/20 text-rose-300 border border-rose-500/40"
                         }`}
                       >
-                        {availableCount}/{TOTAL_SEATS} Open
+                        {availableCount}/{showLayout.totalSeats} Open
                       </span>
                     </div>
 
@@ -1617,7 +1667,7 @@ const isValidUpiHandle = (val) => {
                   Select Seats — {selectedMovie.title}
                 </h3>
                 <span className="text-xs text-emerald-400 font-semibold">
-                  {TOTAL_SEATS - selectedMovie.bookedSeats.length} Available
+                  {getShowSeatLayout(selectedMovie).totalSeats - selectedMovie.bookedSeats.length} Available
                 </span>
               </div>
               <p className="text-xs text-zinc-400 mb-6">
@@ -1630,10 +1680,10 @@ const isValidUpiHandle = (val) => {
               </p>
 
               <div className="space-y-2.5 max-w-md mx-auto">
-                {ROWS.map((row) => (
+                {getShowSeatLayout(selectedMovie).rows.map((row) => (
                   <div key={row} className="flex items-center justify-center gap-2">
                     <span className="w-5 text-xs text-zinc-500 font-mono">{row}</span>
-                    {COLS.map((col) => {
+                    {getShowSeatLayout(selectedMovie).cols.map((col) => {
                       const seatId = `${row}${col}`;
                       const isBooked = selectedMovie.bookedSeats.includes(seatId);
                       const isSelected = selectedSeats.includes(seatId);
