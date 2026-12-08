@@ -3397,13 +3397,17 @@ export default function App() {
   if (["gmail.com", "yahoo.com", "outlook.com", "hotmail.com", "icloud.com", "gmail", "yahoo", "outlook", "hotmail", "icloud"].includes(handle)) return false;
   return /^(okaxis|okicici|okhdfcbank|oksbi|ybl|ibl|axl|paytm|upi|apl|rapl|axisbank|hdfcbank|icici|sbi|kotak|indus|federal|idbi|pnb|bob|boi|canara|unionbank|maharashtra|barodampay|jupiteraxis|sliceaxis|naviaxis|fifederal|freecharge|mobikwik|airtel|jio|amazonpay|postbank|timecosmos|yesbank|citi|hsbc|scb|dbs|rbl|aubank|equitas|ujjivan|bandhan|csb|dcb|kvb|tmb|cub|karur|southindian|nsdl|fis|fino|payu|razorpay|cashfree|phonepe|gpay|bharatpe)$/.test(handle);
 };
-      if (paymentMethod === "UPI" && !checkStrictUpi(upiId)) {
-        const upiInput = document.querySelector('input[placeholder*="okaxis"]');
-        if (upiInput) {
+      const upiInput = document.querySelector('input[placeholder*="okaxis"]');
+      const cardInput = document.querySelector('input[placeholder*="4532"]');
+      const isCardSelected = Boolean(cardInput && cardInput.offsetParent !== null);
+      if (!isCardSelected && upiInput) {
+        const currentUpi = String(upiInput.value || "").trim();
+        if (!checkStrictUpi(currentUpi)) {
           upiInput.setCustomValidity("Enter a valid UPI ID (e.g. name@okaxis, name@ybl), not an email address.");
           upiInput.reportValidity();
+          return;
         }
-        return;
+        upiInput.setCustomValidity("");
       }
 
       window.__IB_OPEN_CHECKOUT__ && window.__IB_OPEN_CHECKOUT__(ctx);
