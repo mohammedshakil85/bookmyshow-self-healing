@@ -664,17 +664,6 @@ const isValidUpiHandle = (val) => {
     if (isRealPayActive && !isAdminUser) {
       setLoading(false);
       setGatewayAlert(null);
-      setIbCheckoutSession({
-        title: selectedMovie?.title || "Selected Show",
-        poster: selectedMovie?.poster || "",
-        theatre: selectedMovie?.theater || "",
-        showtime: selectedMovie?.showtime || "",
-        seats: selectedSeats.join(", "),
-        amount: "?" + totalAmount,
-        userName: (userName || "").trim(),
-        email: (userEmail || "").trim(),
-        phone: (userPhone || "").trim(),
-      });
       return;
     }
 
