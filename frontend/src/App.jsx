@@ -492,7 +492,10 @@ const isValidUpiHandle = (val) => {
   async function fetchBookings() {
     try {
       const res = await fetch(`${GATEWAY_URL}/bms_booking/api/bookings`);
-      if (res.ok) setBookings(await res.json());
+      if (res.ok) {
+        const rawB = await res.json();
+        setBookings(Array.isArray(rawB) ? rawB : []);
+      }
     } catch {}
   }
 
@@ -750,6 +753,8 @@ const isValidUpiHandle = (val) => {
           amount: totalAmount,
           paymentId: payData.paymentId,
           paymentMethod,
+          isAdminPass: Boolean(isAdmin || (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("admin") === "true")),
+          bookedByRole: (isAdmin || (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("admin") === "true")) ? "admin" : "user",
         }),
       });
 
@@ -821,7 +826,9 @@ const isValidUpiHandle = (val) => {
   const effectiveTicketIds = activeEmailNow ? readTicketsForEmail(activeEmailNow) : [];
   const myBookings = activeEmailNow
     ? bookings.filter((b) => {
-        if (!b || b.isAdminPass === true || b.bookedByRole === "admin") return false;
+        if (!b || b.isAdminPass === true || b.isAdmin === true || b.bookedByRole === "admin") return false;
+        const bRole = String(b?.bookedByRole || b?.role || "").trim().toLowerCase();
+        if (bRole === "admin") return false;
         const bEm = String(b?.userEmail || b?.email || "").trim().toLowerCase();
         if (bEm) return bEm === activeEmailNow;
         return Array.isArray(effectiveTicketIds) && effectiveTicketIds.includes(b._id);
