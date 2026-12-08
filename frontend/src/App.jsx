@@ -820,7 +820,12 @@ const isValidUpiHandle = (val) => {
   const activeEmailNow = getActiveUserEmailForTickets();
   const effectiveTicketIds = activeEmailNow ? readTicketsForEmail(activeEmailNow) : [];
   const myBookings = activeEmailNow
-    ? bookings.filter((b) => effectiveTicketIds.includes(b._id) || String(b?.userEmail || b?.email || "").trim().toLowerCase() === activeEmailNow)
+    ? bookings.filter((b) => {
+        if (!b || b.isAdminPass === true || b.bookedByRole === "admin") return false;
+        const bEm = String(b?.userEmail || b?.email || "").trim().toLowerCase();
+        if (bEm) return bEm === activeEmailNow;
+        return Array.isArray(effectiveTicketIds) && effectiveTicketIds.includes(b._id);
+      })
     : [];
   const visibleBookings = isAdmin ? bookings : myBookings;
 
