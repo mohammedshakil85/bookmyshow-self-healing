@@ -107,6 +107,10 @@ export default function AdminPaymentGate({
       import.meta.env.VITE_TICKET_DISPATCH_API_URL) ||
     "";
 
+  const isRealPayOn = Boolean(
+    enabled || (typeof window !== "undefined" && window.__IB_REAL_PAYMENT_ENABLED__ === true)
+  );
+
   const isAdmin = React.useMemo(() => {
     try {
       return new URLSearchParams(window.location.search).get("admin") === "true";
@@ -313,7 +317,7 @@ export default function AdminPaymentGate({
 
   React.useEffect(() => {
     let active = true;
-    if (!checkoutSession || !enabled) {
+    if (!checkoutSession || !isRealPayOn) {
       setCheckoutQrUrl("");
       return;
     }
@@ -339,7 +343,7 @@ export default function AdminPaymentGate({
     return () => {
       active = false;
     };
-  }, [checkoutSession, enabled, merchantUpi]);
+  }, [checkoutSession, isRealPayOn, merchantUpi]);
 
   React.useEffect(() => {
     let active = true;
@@ -419,7 +423,7 @@ export default function AdminPaymentGate({
       return;
     }
 
-    if (!enabled) {
+    if (!isRealPayOn) {
       runZeroPayInstantBook(checkoutSession);
       return;
     }
@@ -1178,7 +1182,7 @@ export default function AdminPaymentGate({
               </div>
             )}
 
-            {enabled && method !== "RAZORPAY" && (
+            {isRealPayOn && method !== "RAZORPAY" && (
               <div className="space-y-1 text-xs">
                 <label className="text-neutral-300 block">Bank / UPI Transaction / UTR Reference *</label>
                 <input
@@ -1190,7 +1194,7 @@ export default function AdminPaymentGate({
                 />
               </div>
             )}
-            {enabled && (
+            {isRealPayOn && (
               <label className="flex items-start gap-2.5 rounded-xl bg-white/5 border border-white/10 p-3 text-xs text-neutral-200 cursor-pointer select-none">
                 <input
                   type="checkbox"
@@ -1330,6 +1334,7 @@ export default function AdminPaymentGate({
     </>
   );
 }
+
 
 
 
