@@ -1143,7 +1143,8 @@ export default function AdminPaymentGate({
               <span className="text-base font-extrabold text-emerald-400">{displayAmount}</span>
             </div>
 
-            {!isRealPayOn && (<div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]">
+            {!isRealPayOn && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]">
               {[
                 { id: "UPI_QR", label: "UPI QR" },
                 { id: "RAZORPAY", label: "Razorpay" },
@@ -1173,7 +1174,7 @@ export default function AdminPaymentGate({
               <div className="rounded-2xl bg-white text-slate-900 p-4 flex flex-col items-center text-center space-y-2.5">
                 <div className="text-sm font-extrabold text-slate-900">Pay InstantShow</div>
                 <div className="flex items-center gap-2 text-[11px] bg-slate-100 px-3 py-1 rounded-full border border-slate-200">
-                  <span className="font-mono text-slate-700 truncate max-w-[180px]">{merchantUpi}</span>
+                  <span className="font-mono text-slate-700 truncate max-w-[180px]">{isRealPayOn ? upiId.trim() : merchantUpi}</span>
                   <button
                     type="button"
                     onClick={copyUpiHandle}
