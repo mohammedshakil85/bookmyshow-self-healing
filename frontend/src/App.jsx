@@ -3323,13 +3323,26 @@ export default function App() {
       const isPayAction =
         label.includes("pay now") ||
         label.includes("pay & book") ||
+        label.includes("pay and book") ||
         label.includes("& book") ||
+        label.includes("and book") ||
         label.includes("proceed to pay") ||
         label.includes("confirm payment") ||
         label.includes("complete payment") ||
-        /^pay\s+₹/.test(label);
+        /^pay\s*(?|₹|\$)?/.test(label);
 
       if (!isPayAction) return;
+
+      const isOpen = await checkRemotePaymentBreakerOpen();
+      if (isOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof e.stopImmediatePropagation === "function") {
+          e.stopImmediatePropagation();
+        }
+        setBreakerWaitSeconds(5);
+        return;
+      }
 
       // When Real Pay is OFF (Demo Mode), let the native seat booking & Sold lock flow run untouched
       if (!window.__IB_REAL_PAYMENT_ENABLED__) {
@@ -3342,12 +3355,6 @@ export default function App() {
       e.stopPropagation();
       if (typeof e.stopImmediatePropagation === "function") {
         e.stopImmediatePropagation();
-      }
-
-      const isOpen = await checkRemotePaymentBreakerOpen();
-      if (isOpen) {
-        setBreakerWaitSeconds(5);
-        return;
       }
 
       if (!isAdmin && !hasActiveNormalUserLogin()) {
@@ -3478,6 +3485,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
