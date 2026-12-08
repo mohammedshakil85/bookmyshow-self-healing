@@ -1215,7 +1215,7 @@ export default function AdminPaymentGate({
               </div>
             )}
 
-            {(isRealPayOn || method === "UPI_ID") && (
+            {(!isRealPayOn && method === "UPI_ID") && (
               <div className="space-y-1 text-xs">
                 <label className="text-neutral-300 block">UPI ID</label>
                 <input
@@ -1294,7 +1294,7 @@ export default function AdminPaymentGate({
                 />
               </div>
             )}
-            {isRealPayOn && (
+            {false && isRealPayOn && (
               <label className="flex items-start gap-2.5 rounded-xl bg-white/5 border border-white/10 p-3 text-xs text-neutral-200 cursor-pointer select-none">
                 <input
                   type="checkbox"
@@ -1312,7 +1312,7 @@ export default function AdminPaymentGate({
             )}
             {payError && <div className="text-xs text-rose-400 font-medium">{payError}</div>}
 
-            <div className="flex items-center justify-end gap-2 pt-1">
+            {!isRealPayOn && (<div className="flex items-center justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={onCloseCheckout}
@@ -1327,7 +1327,7 @@ export default function AdminPaymentGate({
               >
                 {processing ? "Processing payment..." : `Pay & Book (${displayAmount})`}
               </button>
-            </div>
+            </div>)}
           </form>
         </div>
       )}

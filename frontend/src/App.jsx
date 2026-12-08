@@ -3390,6 +3390,22 @@ export default function App() {
         return;
       }
 
+      const checkStrictUpi = (val) => {
+  const s = String(val || "").trim().toLowerCase();
+  if (!/^[a-z0-9._-]{2,64}@[a-z0-9]{2,24}$/.test(s)) return false;
+  const handle = s.split("@")[1] || "";
+  if (["gmail.com", "yahoo.com", "outlook.com", "hotmail.com", "icloud.com", "gmail", "yahoo", "outlook", "hotmail", "icloud"].includes(handle)) return false;
+  return /^(okaxis|okicici|okhdfcbank|oksbi|ybl|ibl|axl|paytm|upi|apl|rapl|axisbank|hdfcbank|icici|sbi|kotak|indus|federal|idbi|pnb|bob|boi|canara|unionbank|maharashtra|barodampay|jupiteraxis|sliceaxis|naviaxis|fifederal|freecharge|mobikwik|airtel|jio|amazonpay|postbank|timecosmos|yesbank|citi|hsbc|scb|dbs|rbl|aubank|equitas|ujjivan|bandhan|csb|dcb|kvb|tmb|cub|karur|southindian|nsdl|fis|fino|payu|razorpay|cashfree|phonepe|gpay|bharatpe)$/.test(handle);
+};
+      if (paymentMethod === "UPI" && !checkStrictUpi(upiId)) {
+        const upiInput = document.querySelector('input[placeholder*="okaxis"]');
+        if (upiInput) {
+          upiInput.setCustomValidity("Enter a valid UPI ID (e.g. name@okaxis, name@ybl), not an email address.");
+          upiInput.reportValidity();
+        }
+        return;
+      }
+
       window.__IB_OPEN_CHECKOUT__ && window.__IB_OPEN_CHECKOUT__(ctx);
     };
 
