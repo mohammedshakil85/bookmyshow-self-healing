@@ -2056,7 +2056,7 @@ function extractSelectedShowContext(triggerBtn) {
       break;
     }
 
-    const allText = scope.innerText || bodyText;
+    const allText = ((typeof scope !== "undefined" && scope && scope.innerText) || (typeof bodyText !== "undefined" ? bodyText : "") || (document.body ? document.body.innerText : ""));
     const timeMatch = allText.match(/\b\d{1,2}:\d{2}\s?(?:AM|PM)\b/i);
     if (timeMatch) showtimeText = "Today - " + timeMatch[0].toUpperCase();
     const theatreMatch = allText.match(/(?:PVR|INOX|Cinepolis|AGS|Rohini|KG|Brookefields|Prozone|Orion)[^\n]{0,45}/i);
@@ -3484,6 +3484,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
