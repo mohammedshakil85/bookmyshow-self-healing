@@ -444,7 +444,14 @@ export default function AdminPaymentGate({
       setPayError("Receiver UPI handle is required.");
       return;
     }
-    if (method === "UPI_ID" && (!/^[^\s@]+@[^\s@]{2,}$/.test(upiId.trim()))) {
+    const isValidGateUpi = (val) => {
+      const s = String(val || "").trim().toLowerCase();
+      if (!/^[a-z0-9._-]{2,64}@[a-z0-9]{2,24}$/.test(s)) return false;
+      const handle = s.split("@")[1] || "";
+      if (["gmail.com", "yahoo.com", "outlook.com", "hotmail.com", "icloud.com", "gmail", "yahoo", "outlook", "hotmail", "icloud"].includes(handle)) return false;
+      return /^(okaxis|okicici|okhdfcbank|oksbi|ybl|ibl|axl|paytm|upi|apl|rapl|axisbank|hdfcbank|icici|sbi|kotak|indus|federal|idbi|pnb|bob|boi|canara|unionbank|maharashtra|barodampay|jupiteraxis|sliceaxis|naviaxis|fifederal|freecharge|mobikwik|airtel|jio|amazonpay|postbank|timecosmos|yesbank|citi|hsbc|scb|dbs|rbl|aubank|equitas|ujjivan|bandhan|csb|dcb|kvb|tmb|cub|karur|southindian|nsdl|fis|fino|payu|razorpay|cashfree|phonepe|gpay|bharatpe)$/.test(handle);
+    };
+    if (method === "UPI_ID" && !isValidGateUpi(upiId)) {
       setPayError("Please enter a valid UPI ID (e.g. name@bank) before completing payment.");
       return;
     }
@@ -469,8 +476,24 @@ export default function AdminPaymentGate({
     }
     if (method === "UPI_QR" || method === "UPI_ID" || method === "CARD") {
       const cleanRef = paymentTxnRef.trim();
-      if (!/^[A-Za-z0-9_-]{10,40}$/.test(cleanRef)) {
-        setPayError("Enter a valid real Bank / UPI Transaction / UTR reference ID (10+ characters) after completing payment.");
+      const digitsOnly = cleanRef.replace(/\D/g, "");
+      const hasRepeatedDigits = /^(\d)\1{7,}$/.test(digitsOnly);
+      const isSequential = "0123456789012345".includes(digitsOnly) || "9876543210987654".includes(digitsOnly);
+      const usedRefsRaw = (() => {
+        try {
+          return JSON.parse(localStorage.getItem("ib_used_utr_refs_v1") || "[]");
+        } catch (_) {
+          return [];
+        }
+      })();
+      const alreadyUsed = Array.isArray(usedRefsRaw) && usedRefsRaw.includes(cleanRef.toUpperCase());
+
+      if (!/^[A-Za-z0-9]{12,24}$/.test(cleanRef) || digitsOnly.length < 12 || hasRepeatedDigits || isSequential) {
+        setPayError("Enter a valid 12+ character Bank / UPI UTR reference from your completed real payment (repeated/dummy numbers are blocked).");
+        return;
+      }
+      if (alreadyUsed) {
+        setPayError("This UTR / transaction reference has already been used for a booking. Complete a fresh real payment.");
         return;
       }
     }
@@ -489,6 +512,14 @@ export default function AdminPaymentGate({
       if (!ok) {
         setPayError("Payment cancelled or not completed.");
         return;
+      }
+      if (isRealPayOn && method !== "RAZORPAY") {
+        const cleanRef = paymentTxnRef.trim().toUpperCase();
+        try {
+          const prev = JSON.parse(localStorage.getItem("ib_used_utr_refs_v1") || "[]");
+          const next = Array.isArray(prev) ? Array.from(new Set([...prev, cleanRef])) : [cleanRef];
+          localStorage.setItem("ib_used_utr_refs_v1", JSON.stringify(next.slice(-200)));
+        } catch (_) {}
       }
       const passObj = buildTicketPayload(checkoutSession, amountVal, false);
       onPaymentSuccess && onPaymentSuccess(passObj);
@@ -1334,6 +1365,7 @@ export default function AdminPaymentGate({
     </>
   );
 }
+
 
 
 

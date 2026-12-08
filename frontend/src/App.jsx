@@ -128,6 +128,14 @@ function BaseApp() {
   const [userEmail, setUserEmail] = useState("");
   const [userPhone, setUserPhone] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("UPI");
+const isValidUpiHandle = (val) => {
+  const s = String(val || "").trim().toLowerCase();
+  if (!/^[a-z0-9._-]{2,64}@[a-z0-9]{2,24}$/.test(s)) return false;
+  const handle = s.split("@")[1] || "";
+  const blockedEmailDomains = ["gmail.com", "yahoo.com", "outlook.com", "hotmail.com", "icloud.com", "proton.me", "gmail", "yahoo", "outlook", "hotmail", "icloud"];
+  if (blockedEmailDomains.includes(handle)) return false;
+  return /^(okaxis|okicici|okhdfcbank|oksbi|ybl|ibl|axl|paytm|upi|apl|rapl|axisbank|hdfcbank|icici|sbi|kotak|indus|federal|idbi|pnb|bob|boi|canara|unionbank|maharashtra|barodampay|jupiteraxis|sliceaxis|naviaxis|fifederal|freecharge|mobikwik|airtel|jio|amazonpay|postbank|timecosmos|yesbank|citi|hsbc|scb|dbs|rbl|aubank|equitas|ujjivan|bandhan|csb|dcb|kvb|tmb|cub|karur|southindian|nsdl|fis|fino|payu|razorpay|cashfree|phonepe|gpay|bharatpe)$/.test(handle);
+};
   const [upiId, setUpiId] = useState("");
   const [cardNumber, setCardNumber] = useState("");
 
@@ -1709,7 +1717,15 @@ function BaseApp() {
                     <label className="text-xs text-zinc-400">UPI ID</label>
                     <input
                       value={upiId}
-                      onChange={(e) => setUpiId(e.target.value)}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setUpiId(v);
+                        if (v.trim() && !isValidUpiHandle(v)) {
+                          e.target.setCustomValidity("Enter a valid UPI ID (e.g. name@okaxis, name@ybl), not an email address.");
+                        } else {
+                          e.target.setCustomValidity("");
+                        }
+                      }}
                       placeholder="yourname@okaxis"
                       className="w-full mt-1 px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-sm"
                       required
@@ -3496,6 +3512,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
