@@ -377,40 +377,99 @@ export default function AdminPaymentGate({
     };
   }, [ticketPass]);
 
-  const openRazorpayIfAvailable = (bookingId, amountStr, titleStr, onDone) => {
-    const numericPaise = Math.max(100, Math.round(parseFloat(parseAmountNumber(amountStr)) * 100));
-    if (typeof window !== "undefined" && window.Razorpay && razorpayKeyId) {
+  const openRazorpayIfAvailable = async (bookingId, amountStr, titleStr, onDone) => {
+    const amountRupees = Math.max(1, parseFloat(parseAmountNumber(amountStr)) || 0);
+    const numericPaise = Math.max(100, Math.round(amountRupees * 100));
+    const apiBase =
+      (typeof import.meta !== "undefined" && import.meta.env && import.meta.env.VITE_GATEWAY_URL) ||
+      (typeof window !== "undefined" && window.__IB_GATEWAY_URL__) ||
+      "";
+    const orderUrl = apiBase ? `${apiBase.replace(/\/$/, "")}/bms_payment/api/razorpay/order` : "/bms_payment/api/razorpay/order";
+    const verifyUrl = apiBase ? `${apiBase.replace(/\/$/, "")}/bms_payment/api/razorpay/verify` : "/bms_payment/api/razorpay/verify";
+
+    let serverOrder = null;
+    try {
+      const orderResp = await fetch(orderUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amount: amountRupees,
+          receipt: bookingId,
+          bookingId,
+          movieTitle: titleStr,
+          customerEmail: isAdmin ? LOCKED_ADMIN.email : customerEmail.trim()
+        })
+      });
+      if (orderResp.ok) {
+        serverOrder = await orderResp.json();
+      }
+    } catch (_) {}
+
+    const activeKey = (serverOrder && serverOrder.keyId) || razorpayKeyId;
+    if (typeof window !== "undefined" && window.Razorpay && activeKey) {
       try {
-        const rzp = new window.Razorpay({
-          key: razorpayKeyId,
-          amount: numericPaise,
-          currency: "INR",
+        const options = {
+          key: activeKey,
+          amount: (serverOrder && serverOrder.amountPaise) || numericPaise,
+          currency: (serverOrder && serverOrder.currency) || "INR",
           name: "InstantShow",
           description: `${titleStr} (${bookingId})`,
+          ...(serverOrder && serverOrder.orderId ? { order_id: serverOrder.orderId } : {}),
           prefill: {
             name: isAdmin ? LOCKED_ADMIN.name : customerName.trim() || "InstantShow User",
             email: isAdmin ? LOCKED_ADMIN.email : customerEmail.trim(),
             contact: isAdmin ? LOCKED_ADMIN.phone : customerPhone.trim()
           },
           theme: { color: "#e11d48" },
-          handler: (resp) => {
-            if (resp && resp.razorpay_payment_id) {
-              setPaymentTxnRef(String(resp.razorpay_payment_id));
-              onDone(true);
-            } else {
+          handler: async (resp) => {
+            if (!resp || !resp.razorpay_payment_id) {
+              setPayError("Payment was not completed by gateway.");
               onDone(false);
+              return;
             }
+            if (serverOrder && serverOrder.orderId && resp.razorpay_signature) {
+              try {
+                const vResp = await fetch(verifyUrl, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    razorpay_order_id: resp.razorpay_order_id || serverOrder.orderId,
+                    razorpay_payment_id: resp.razorpay_payment_id,
+                    razorpay_signature: resp.razorpay_signature,
+                    expectedAmountRupees: amountRupees
+                  })
+                });
+                const vData = await vResp.json().catch(() => ({}));
+                if (!vResp.ok || !vData.verified) {
+                  setPayError(vData.error || "Backend payment signature verification failed. Seat not locked.");
+                  onDone(false);
+                  return;
+                }
+              } catch (_) {
+                setPayError("Could not reach backend to verify Razorpay payment. Seat not locked.");
+                onDone(false);
+                return;
+              }
+            } else {
+              setPayError("Server order verification is required for live bank credit proof. Set RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET on backend.");
+              onDone(false);
+              return;
+            }
+            setPaymentTxnRef(String(resp.razorpay_payment_id));
+            onDone(true);
           },
           modal: { ondismiss: () => onDone(false) }
-        });
+        };
+        const rzp = new window.Razorpay(options);
         rzp.open();
         return;
-      } catch (err) {
+      } catch (_) {
         onDone(false);
         return;
       }
     }
-    setPayError("Real Razorpay checkout is not configured or unavailable. Complete real payment or use verified payment details.");
+
+    setPayError("Live Razorpay checkout requires RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET on the backend.");
     onDone(false);
   };
 
@@ -1365,6 +1424,7 @@ export default function AdminPaymentGate({
     </>
   );
 }
+
 
 
 

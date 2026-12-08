@@ -203,10 +203,28 @@ app.post("/api/seats/release", async (req, res) => {
 
 app.post("/api/bookings/confirm", async (req, res) => {
   try {
-    const { movieId, userName, userEmail, seats, amount, paymentId, paymentMethod } = req.body;
+    const { movieId, userName, userEmail, seats, amount, paymentId, paymentMethod, requireVerifiedPayment } = req.body;
 
     if (!movieId || !seats?.length || !paymentId) {
       return res.status(400).json({ message: "Missing booking or payment details" });
+    }
+
+    const mustVerifyPayment = Boolean(requireVerifiedPayment) || String(paymentId).startsWith("pay_");
+    if (mustVerifyPayment) {
+      try {
+        const payBase = process.env.PAYMENT_SERVICE_URL || "http://127.0.0.1:5002";
+        const checkRes = await fetch(`${payBase}/api/payments/verified/${encodeURIComponent(String(paymentId).trim())}`);
+        const checkData = await checkRes.json().catch(() => ({}));
+        if (!checkRes.ok || !checkData?.verified) {
+          return res.status(402).json({
+            message: "Real payment not verified by gateway/webhook. Seats were NOT locked and ticket was NOT issued.",
+          });
+        }
+      } catch (_) {
+        return res.status(503).json({
+          message: "Unable to verify real payment with payment service. Seats were NOT locked.",
+        });
+      }
     }
 
     const movie = await Movie.findOneAndUpdate(
@@ -251,3 +269,4 @@ app.get("/api/bookings", async (req, res) => {
 app.listen(PORT, "127.0.0.1", () => {
   console.log(`[Booking Service] Running on http://127.0.0.1:${PORT}`);
 });
+
