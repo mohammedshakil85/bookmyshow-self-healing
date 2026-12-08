@@ -425,12 +425,31 @@ export default function AdminPaymentGate({
       setPayError("Receiver UPI handle is required.");
       return;
     }
-    if (method === "UPI_ID" && (!upiId.includes("@") || upiId.trim().length < 5)) {
-      setPayError("Please enter a valid UPI ID.");
+    if (method === "UPI_ID" && (!/^[^\s@]+@[^\s@]{2,}$/.test(upiId.trim()))) {
+      setPayError("Please enter a valid UPI ID (e.g. name@bank) before completing payment.");
       return;
     }
-    if (method === "CARD" && cardLast4.replace(/\D/g, "").length < 4) {
-      setPayError("Please enter valid card digits.");
+    if (method === "CARD") {
+      const cardDigits = cardLast4.replace(/\D/g, "");
+      if (!bankName || !bankName.trim()) {
+        setPayError("Please select a bank before proceeding with card/bank payment.");
+        return;
+      }
+      if (cardDigits.length < 4) {
+        setPayError("Please enter a valid card number or last 4 digits.");
+        return;
+      }
+      if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(cardExpiry.trim())) {
+        setPayError("Please enter a valid card expiry (MM/YY).");
+        return;
+      }
+      if (!/^\d{3,4}$/.test(cardCvv.trim())) {
+        setPayError("Please enter a valid 3 or 4 digit CVV.");
+        return;
+      }
+    }
+    if ((method === "UPI_QR" || method === "RAZORPAY" || method === "UPI_ID" || method === "CARD") && !realPayConfirmed) {
+      setPayError("Payment is still pending. Please complete and confirm the real payment before issuing the ticket.");
       return;
     }
 
@@ -1012,6 +1031,7 @@ export default function AdminPaymentGate({
                   type="button"
                   onClick={() => {
                     setMethod(m.id);
+                    setRealPayConfirmed(false);
                     setPayError("");
                   }}
                   className={
@@ -1111,21 +1131,24 @@ export default function AdminPaymentGate({
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-neutral-300 block mb-1">Expiry (MM/YY)</label>
+                    <label className="text-neutral-300 block mb-1">Expiry (MM/YY) *</label>
                     <input
                       type="text"
-                      defaultValue="12/29"
+                      value={cardExpiry}
+                      onChange={(e) => setCardExpiry(e.target.value)}
                       placeholder="MM/YY"
+                      maxLength={5}
                       className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
                     />
                   </div>
                   <div>
-                    <label className="text-neutral-300 block mb-1">CVV</label>
+                    <label className="text-neutral-300 block mb-1">CVV *</label>
                     <input
                       type="password"
                       maxLength={4}
-                      defaultValue="123"
-                      placeholder="123"
+                      value={cardCvv}
+                      onChange={(e) => setCardCvv(e.target.value)}
+                      placeholder="CVV"
                       className="w-full rounded-xl bg-neutral-900 border border-white/15 px-3 py-2 text-white outline-none focus:border-rose-500"
                     />
                   </div>
@@ -1133,6 +1156,22 @@ export default function AdminPaymentGate({
               </div>
             )}
 
+            {enabled && (
+              <label className="flex items-start gap-2.5 rounded-xl bg-white/5 border border-white/10 p-3 text-xs text-neutral-200 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={realPayConfirmed}
+                  onChange={(e) => {
+                    setRealPayConfirmed(e.target.checked);
+                    if (e.target.checked) setPayError("");
+                  }}
+                  className="mt-0.5 accent-emerald-500"
+                />
+                <span>
+                  I confirm that the real payment for <strong>{displayAmount}</strong> has been completed ({method === "CARD" ? `${bankName} Card` : method === "UPI_ID" ? upiId || "UPI ID" : method === "RAZORPAY" ? "Razorpay" : "UPI QR"}). Ticket &amp; email will be sent only after payment confirmation.
+                </span>
+              </label>
+            )}
             {payError && <div className="text-xs text-rose-400 font-medium">{payError}</div>}
 
             <div className="flex items-center justify-end gap-2 pt-1">
@@ -1257,3 +1296,4 @@ export default function AdminPaymentGate({
     </>
   );
 }
+
