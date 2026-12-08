@@ -779,6 +779,9 @@ const isValidUpiHandle = (val) => {
         localStorage.setItem("ibs_user_profile", JSON.stringify(profileSnapshot));
       }
 
+      if (Boolean(isAdmin || (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("admin") === "true"))) {
+        recordAdminBookingId(bookData);
+      }
       setLatestTicket(bookData);
       selectedSeatsRef.current = [];
       const isAdminBookingNow = Boolean(
@@ -834,9 +837,7 @@ const isValidUpiHandle = (val) => {
   const effectiveTicketIds = activeEmailNow ? readTicketsForEmail(activeEmailNow) : [];
   const myBookings = activeEmailNow
     ? bookings.filter((b) => {
-        if (!b || b.isAdminPass === true || b.isAdmin === true || b.bookedByRole === "admin") return false;
-        const bRole = String(b?.bookedByRole || b?.role || "").trim().toLowerCase();
-        if (bRole === "admin") return false;
+        if (!b || isAdminTrackedBooking(b)) return false;
         const bEm = String(b?.userEmail || b?.email || "").trim().toLowerCase();
         return Boolean(bEm) && bEm === activeEmailNow;
       })
@@ -2286,6 +2287,32 @@ function renderTopTicketBannerAboveMovies() {
 }
 
 
+
+
+function recordAdminBookingId(rec) {
+  try {
+    if (!rec) return;
+    const ids = [rec._id, rec.bookingId, rec.paymentId, rec.id].filter(Boolean).map(String);
+    if (ids.length === 0) return;
+    const prev = JSON.parse(localStorage.getItem("ib_admin_booking_ids_v1") || "[]");
+    const next = Array.from(new Set([...ids, ...(Array.isArray(prev) ? prev : [])])).slice(0, 200);
+    localStorage.setItem("ib_admin_booking_ids_v1", JSON.stringify(next));
+  } catch (_) {}
+}
+function isAdminTrackedBooking(b) {
+  try {
+    if (!b) return false;
+    if (b.isAdminPass === true || b.isAdmin === true || b.bookedByRole === "admin") return true;
+    const role = String(b?.bookedByRole || b?.role || "").trim().toLowerCase();
+    if (role === "admin") return true;
+    const adminIds = JSON.parse(localStorage.getItem("ib_admin_booking_ids_v1") || "[]");
+    if (!Array.isArray(adminIds) || adminIds.length === 0) return false;
+    const cand = [b._id, b.bookingId, b.paymentId, b.id].filter(Boolean).map(String);
+    return cand.some((id) => adminIds.includes(id));
+  } catch (_) {
+    return false;
+  }
+}
 
 function ibIsAdminModeActive() {
   try {
