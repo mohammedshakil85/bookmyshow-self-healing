@@ -42,9 +42,9 @@ async def auto_heal_watchdog(app: FastAPI):
                     if probe.status_code < 500:
                         await app.state.cb.record_success(svc)
                     else:
-                        await app.state.redis.set(f"cb:{svc}:state", "OPEN", ex=20)
+                        await app.state.redis.set(f"cb:{svc}:state", "OPEN", ex=5)
                 except Exception:
-                    await app.state.redis.set(f"cb:{svc}:state", "OPEN", ex=20)
+                    await app.state.redis.set(f"cb:{svc}:state", "OPEN", ex=5)
 
 
 @asynccontextmanager

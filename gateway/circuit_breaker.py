@@ -1,7 +1,7 @@
 import time
 
 class CircuitBreaker:
-    def __init__(self, redis_client, failure_threshold: int = 3, recovery_timeout: int = 15):
+    def __init__(self, redis_client, failure_threshold: int = 3, recovery_timeout: int = 5):
         self.redis = redis_client
         self.threshold = failure_threshold
         self.timeout = recovery_timeout

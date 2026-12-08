@@ -23,7 +23,7 @@ app.use((req, res, next) => {
   reqTimes = reqTimes.filter((t) => now - t < 3000);
   reqTimes.push(now);
   if (reqTimes.length >= 4) {
-    overloadUntil = now + 15000;
+    overloadUntil = now + 5000;
     reqTimes = [];
     return res.status(503).json({ error: "Traffic Spike Overload: Server Crashed!" });
   }
