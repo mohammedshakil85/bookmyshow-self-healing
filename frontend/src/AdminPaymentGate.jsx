@@ -26,7 +26,7 @@ import QRCode from "qrcode";
 const LOCKED_ADMIN = {
   name: "Mohammed Shakil",
   email: "mohammedshakil8584@gmail.com",
-  phone: "7904814871"
+  phone: ""
 };
 
 function parseAmountNumber(rawAmount) {
@@ -349,8 +349,12 @@ export default function AdminPaymentGate({
       .catch(() => {
         if (active) setCheckoutQrUrl("");
       });
+    const qrTimer = setTimeout(() => {
+      if (active) setCheckoutQrUrl("");
+    }, 25000);
     return () => {
       active = false;
+      clearTimeout(qrTimer);
     };
   }, [checkoutSession, isRealPayOn, merchantUpi]);
 

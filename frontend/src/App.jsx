@@ -2773,7 +2773,7 @@ function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
     const ADMIN_INFO = {
       name: "Mohammed Shakil",
       email: "mohammedshakil8584@gmail.com",
-      phone: "7904814871"
+      phone: ""
     };
 
     try {
@@ -2842,7 +2842,7 @@ function enforceAdminLockedFieldsAndRedCircle(isAdmin) {
       let key = null;
       if (t === "email" || /email|mail|@gmail|example.com|mohammedshakil8584@gmail.com/i.test(all)) {
         key = "email";
-      } else if (t === "tel" || /mobile|phone|ph.?no|number|98765|7904814871/i.test(all)) {
+      } else if (t === "tel" || /mobile|phone|ph.?no|number|98765/i.test(all)) {
         key = "phone";
       } else if (/full name|your name|enter your name|name|mohammed shakil/i.test(all)) {
         key = "name";
