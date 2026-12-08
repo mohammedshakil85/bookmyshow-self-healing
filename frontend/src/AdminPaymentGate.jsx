@@ -306,6 +306,7 @@ export default function AdminPaymentGate({
   };
 
   const runZeroPayInstantBook = (sessionMeta) => {
+    if (isRealPayOn || (typeof window !== "undefined" && window.__IB_REAL_PAYMENT_ENABLED__)) return;
     if (breakerWaitSeconds > 0) return;
     setPayError("");
     setProcessing(true);
@@ -320,7 +321,7 @@ export default function AdminPaymentGate({
   };
 
   React.useEffect(() => {
-    window.__IB_RUN_ZERO_PAY__ = (meta) => runZeroPayInstantBook(meta || checkoutSession || {});
+    window.__IB_RUN_ZERO_PAY__ = (meta) => (isRealPayOn || window.__IB_REAL_PAYMENT_ENABLED__) ? undefined : runZeroPayInstantBook(meta || checkoutSession || {});
   });
 
   React.useEffect(() => {
