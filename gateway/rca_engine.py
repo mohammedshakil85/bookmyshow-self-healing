@@ -13,6 +13,33 @@ class IncidentReport(BaseModel):
     suggested_fix: str
 
 
+SERVICE_FILE_MAP = {
+    "bms_booking": "backend/booking_service.js",
+    "bms_payment": "backend/payment_service.js",
+    "threadwear": "server/index.js",
+}
+
+
+def resolve_suspected_file(service: str, error_detail: str) -> str:
+    err = (error_detail or "").lower()
+    if "circuit" in err or "rate limit" in err or "429" in err or "503" in err:
+        return "gateway/main.py"
+    if service in SERVICE_FILE_MAP:
+        return SERVICE_FILE_MAP[service]
+    return "gateway/main.py"
+
+
+def build_suggested_fix(service: str, suspected_file: str, error_detail: str) -> str:
+    err = (error_detail or "").lower()
+    if "timeout" in err or "timed out" in err:
+        return f"Inspect slow queries, external calls, and timeout handling in {suspected_file} for '{service}'."
+    if "chaos" in err or "overload" in err or "500" in err:
+        return f"Check error handling, chaos/fault state, and upstream health in {suspected_file} for '{service}'."
+    if suspected_file == "gateway/main.py":
+        return f"Verify upstream reachability, Redis circuit state, and route config in gateway/main.py for '{service}'."
+    return f"Check upstream server health in {suspected_file}, database connectivity, and port binding for '{service}'."
+
+
 def get_recent_git_diff() -> str:
     try:
         diff = subprocess.check_output(
@@ -24,17 +51,23 @@ def get_recent_git_diff() -> str:
 
 
 async def analyze_with_ai(service: str, trace_id: str, error_detail: str, git_diff: str) -> dict:
-    default_file = "server/index.js" if service == "threadwear" else "services/service_payment.py"
+    suspected_file = resolve_suspected_file(service, error_detail)
+    suggested_fix = build_suggested_fix(service, suspected_file, error_detail)
     api_key = os.getenv("GEMINI_API_KEY")
+
     if api_key:
         try:
             from google import genai
             client = genai.Client(api_key=api_key)
             prompt = (
                 f"You are an SRE Incident Root-Cause Analyzer.\n"
-                f"Service: {service}\nTrace ID: {trace_id}\nError: {error_detail}\n"
+                f"Service: {service}\n"
+                f"Trace ID: {trace_id}\n"
+                f"Error: {error_detail}\n"
+                f"Primary Suspected File: {suspected_file}\n"
+                f"Known Service Files: {json.dumps(SERVICE_FILE_MAP)}\n"
                 f"Recent Git Diff:\n{git_diff}\n"
-                f"Diagnose the exact root cause and give a concise fix."
+                f"Diagnose the exact root cause, pick the most accurate suspected_file, and give a concise fix."
             )
             response = await asyncio.to_thread(
                 client.models.generate_content,
@@ -45,20 +78,23 @@ async def analyze_with_ai(service: str, trace_id: str, error_detail: str, git_di
                     "response_schema": IncidentReport,
                 },
             )
-            return json.loads(response.text)
-        except Exception as e:
+            parsed = json.loads(response.text)
+            parsed["suspected_file"] = parsed.get("suspected_file") or suspected_file
+            parsed["suggested_fix"] = parsed.get("suggested_fix") or suggested_fix
+            return parsed
+        except Exception:
             return {
-                "root_cause": f"Upstream failure on \'{service}\' ({error_detail}). Circuit tripped due to repeated upstream 5xx responses.",
-                "suspected_file": default_file,
+                "root_cause": f"Upstream failure on '{service}' ({error_detail}). Circuit tripped due to repeated upstream 5xx responses.",
+                "suspected_file": suspected_file,
                 "severity": "HIGH",
-                "suggested_fix": f"Check upstream server health on {default_file}, database connectivity, and port binding.",
+                "suggested_fix": suggested_fix,
             }
 
     return {
         "root_cause": f"Repeated upstream errors detected on '{service}' ({error_detail}). Circuit tripped to prevent cascading failure.",
-        "suspected_file": default_file,
+        "suspected_file": suspected_file,
         "severity": "CRITICAL",
-        "suggested_fix": f"Verify '{service}' backend process in {default_file} is running and database connections are healthy.",
+        "suggested_fix": suggested_fix,
     }
 
 
