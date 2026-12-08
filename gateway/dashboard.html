@@ -3,119 +3,272 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Self-Healing API Gateway — SRE Control Center</title>
+  <title>Gateway Telemetry & Self-Healing Console</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      background-color: #090d16;
+      color: #e2e8f0;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    }
+    .num { font-variant-numeric: tabular-nums; }
+    .panel {
+      background: linear-gradient(180deg, rgba(17, 24, 39, 0.92) 0%, rgba(12, 18, 30, 0.96) 100%);
+      border: 1px solid rgba(148, 163, 184, 0.12);
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.22); border-radius: 9999px; }
+  </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased">
-  <div class="max-w-6xl mx-auto px-6 py-8">
-    <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-6 mb-8">
-      <div>
-        <div class="flex items-center gap-3">
-          <span class="h-3 w-3 rounded-full bg-emerald-400 animate-pulse"></span>
-          <h1 class="text-2xl font-bold tracking-tight text-white">Self-Healing API Gateway</h1>
+<body class="min-h-screen antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- Top Header & Action Toolbar -->
+    <header class="panel rounded-xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div class="space-y-1">
+        <div class="flex items-center gap-2.5">
+          <span id="live-dot" class="h-2.5 w-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.7)]"></span>
+          <h1 class="text-lg sm:text-xl font-semibold tracking-tight text-slate-50">Gateway Self-Healing Console</h1>
+          <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded text-[11px] font-mono bg-slate-800/90 text-slate-300 border border-slate-700/70">
+            5s Recovery ? 120/10s Limit
+          </span>
         </div>
-        <p class="text-slate-400 text-sm mt-1">Sliding Window Rate Limiter • Circuit Breaker • Autonomous AI Root-Cause Engine</p>
+        <p class="text-xs text-slate-400">
+          Real-time circuit breaker state, traffic status mix, and autonomous incident diagnostics
+        </p>
       </div>
 
-      <div class="flex flex-wrap items-center gap-3">
-        <select id="service-select" onchange="refreshDashboard()" class="px-3 py-2 rounded-lg bg-slate-900 text-slate-200 border border-slate-700 text-sm font-medium">
-          <option value="bms_payment" selected>Service: bms_payment (:5002)</option>
-          <option value="bms_booking">Service: bms_booking (:5001)</option>
-          <option value="threadwear">Service: threadwear (:5000)</option>
+      <div class="flex flex-wrap items-center gap-2">
+        <select id="service-select" onchange="onServiceChange()" class="px-3 py-1.5 rounded-lg bg-slate-950/90 text-slate-100 border border-slate-700/80 text-xs sm:text-sm font-medium focus:outline-none focus:border-emerald-400/70">
+          <option value="bms_booking" selected>bms_booking (:5001)</option>
+          <option value="bms_payment">bms_payment (:5002)</option>
+          <option value="threadwear">threadwear (:5000)</option>
         </select>
-        <button onclick="sendTraffic(1)" class="px-4 py-2 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-500/40 hover:bg-sky-500/30 text-sm font-medium transition">
-          Send 1 Request
+
+        <button onclick="sendTraffic(1)" class="px-3 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700/80 text-slate-100 border border-slate-700 text-xs font-medium transition">
+          +1 Req
         </button>
-        <button onclick="sendTraffic(4)" class="px-4 py-2 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 text-sm font-medium transition">
-          Burst 4 Requests
+        <button onclick="sendTraffic(4)" class="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-500/30 text-xs font-medium transition">
+          Burst 4
         </button>
-        <button onclick="toggleChaos(true)" class="px-4 py-2 rounded-lg bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/30 text-sm font-medium transition">
+        <button onclick="sendBurst(25)" class="px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 border border-sky-500/30 text-xs font-medium transition">
+          Burst 25
+        </button>
+        <button onclick="toggleChaos(true)" class="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 border border-rose-500/35 text-xs font-medium transition">
           Inject Chaos
         </button>
-        <button onclick="toggleChaos(false)" class="px-4 py-2 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 text-sm font-medium transition">
+        <button onclick="toggleChaos(false)" class="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 border border-emerald-500/35 text-xs font-medium transition">
           Heal Upstream
         </button>
       </div>
-    </div>
+    </header>
 
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-      <div class="bg-slate-900/70 backdrop-blur border border-slate-800 rounded-2xl p-6">
-        <div class="flex items-center justify-between">
-          <p class="text-xs uppercase tracking-wider text-slate-400">Circuit Breaker State</p>
-          <span id="active-svc-label" class="text-xs font-mono text-sky-400">bms_payment</span>
+    <!-- Primary Circuit & Telemetry Strip -->
+    <section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+      <!-- Circuit State -->
+      <div class="panel rounded-xl p-4 flex flex-col justify-between">
+        <div class="flex items-center justify-between text-xs text-slate-400">
+          <span class="uppercase tracking-wider font-medium">Circuit State</span>
+          <span id="active-svc-label" class="font-mono text-emerald-300">bms_booking</span>
         </div>
-        <div class="mt-3 flex items-center justify-between">
-          <span id="cb-state" class="text-3xl font-extrabold text-emerald-400">CLOSED</span>
-          <span id="cb-badge" class="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Healthy</span>
+        <div class="my-2.5 flex items-center justify-between gap-2">
+          <span id="cb-state" class="text-2xl font-bold tracking-tight num text-emerald-400">CLOSED</span>
+          <span id="cb-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+            Healthy
+          </span>
         </div>
-        <p class="text-xs text-slate-500 mt-3">Trips to OPEN after 3 consecutive upstream 5xx errors</p>
-      </div>
-
-      <div class="bg-slate-900/70 backdrop-blur border border-slate-800 rounded-2xl p-6">
-        <p class="text-xs uppercase tracking-wider text-slate-400">Consecutive Failures</p>
-        <div class="mt-3 flex items-baseline gap-2">
-          <span id="cb-failures" class="text-3xl font-extrabold text-white">0</span>
-          <span class="text-slate-400 text-sm">/ 3 threshold</span>
-        </div>
-        <p class="text-xs text-slate-500 mt-3">Auto-resets upon successful upstream response</p>
+        <p class="text-[11px] text-slate-400">Trips OPEN at 3 consecutive upstream 5xx errors</p>
       </div>
 
-      <div class="bg-slate-900/70 backdrop-blur border border-slate-800 rounded-2xl p-6">
-        <p class="text-xs uppercase tracking-wider text-slate-400">Recovery Countdown</p>
-        <div class="mt-3 flex items-baseline gap-2">
-          <span id="cb-ttl" class="text-3xl font-extrabold text-purple-400">0s</span>
-          <span class="text-slate-400 text-sm">until Half-Open probe</span>
+      <!-- Failure Streak -->
+      <div class="panel rounded-xl p-4 flex flex-col justify-between">
+        <div class="flex items-center justify-between text-xs text-slate-400">
+          <span class="uppercase tracking-wider font-medium">Failure Streak</span>
+          <span class="font-mono text-slate-400">Threshold: 3</span>
         </div>
-        <p class="text-xs text-slate-500 mt-3">Fails fast with HTTP 503 while timer is active</p>
-      </div>
-    </div>
-
-    <div class="bg-slate-900/70 backdrop-blur border border-slate-800 rounded-2xl p-6 mb-8">
-      <div class="flex items-center justify-between mb-4">
-        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-300">Live Gateway Request Feed (All Microservices)</h2>
-        <span class="text-xs text-slate-500">Auto-syncing live traffic every 1.5s</span>
-      </div>
-      <div id="traffic-log" class="space-y-2 max-h-56 overflow-y-auto font-mono text-xs text-slate-300">
-        <div class="text-slate-500">Waiting for traffic...</div>
-      </div>
-    </div>
-
-    <div>
-      <div class="flex items-center justify-between mb-4">
-        <h2 class="text-lg font-bold text-white">Autonomous AI Root-Cause Reports</h2>
-        <span id="incident-count" class="text-xs px-2.5 py-1 rounded-md bg-purple-500/20 text-purple-300 border border-purple-500/30">0 Incidents</span>
-      </div>
-      <div id="incidents-list" class="space-y-4">
-        <div class="bg-slate-900/50 border border-slate-800 rounded-2xl p-6 text-slate-400 text-sm">
-          No incidents recorded yet. Simulate a service crash or click <span class="text-amber-300 font-medium">Burst 4 Requests</span> to trigger an automated AI RCA diagnosis.
+        <div class="my-2.5 flex items-baseline gap-2">
+          <span id="cb-failures" class="text-2xl font-bold num text-slate-50">0</span>
+          <span class="text-xs text-slate-400">consecutive errors</span>
+        </div>
+        <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+          <div id="failure-bar" class="h-full w-0 bg-amber-400 transition-all duration-300"></div>
         </div>
       </div>
-    </div>
+
+      <!-- 5s Recovery Countdown -->
+      <div class="panel rounded-xl p-4 flex flex-col justify-between">
+        <div class="flex items-center justify-between text-xs text-slate-400">
+          <span class="uppercase tracking-wider font-medium">Recovery Window</span>
+          <span class="font-mono text-slate-400">5.0s max</span>
+        </div>
+        <div class="my-2.5 flex items-baseline justify-between gap-2">
+          <span id="cb-ttl" class="text-2xl font-bold num text-sky-300">0s</span>
+          <span id="cb-ttl-note" class="text-[11px] text-slate-400">Ready</span>
+        </div>
+        <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+          <div id="recovery-bar" class="h-full w-0 bg-sky-400 transition-all duration-200"></div>
+        </div>
+      </div>
+
+      <!-- Recent Sample Latency & Error Rate -->
+      <div class="panel rounded-xl p-4 flex flex-col justify-between">
+        <div class="flex items-center justify-between text-xs text-slate-400">
+          <span class="uppercase tracking-wider font-medium">Avg Latency (Sample)</span>
+          <span id="sample-size" class="font-mono text-slate-400">0 reqs</span>
+        </div>
+        <div class="my-2.5 flex items-baseline justify-between gap-2">
+          <span id="avg-latency" class="text-2xl font-bold num text-slate-50">?</span>
+          <span id="err-rate" class="text-xs font-mono text-emerald-300 num">0.0% err</span>
+        </div>
+        <p class="text-[11px] text-slate-400">Computed from latest gateway traffic window</p>
+      </div>
+    </section>
+
+    <!-- Status Code Mix Bar -->
+    <section class="panel rounded-xl p-4 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span class="uppercase tracking-wider font-medium text-slate-300">Status Distribution</span>
+        <div id="status-legend" class="flex flex-wrap items-center gap-3 font-mono text-[11px] text-slate-300 num">
+          <span>2xx: <strong id="cnt-2xx" class="text-emerald-400">0</strong></span>
+          <span>429: <strong id="cnt-429" class="text-amber-300">0</strong></span>
+          <span>503: <strong id="cnt-503" class="text-purple-300">0</strong></span>
+          <span>5xx: <strong id="cnt-5xx" class="text-rose-400">0</strong></span>
+        </div>
+      </div>
+      <div class="w-full h-2 rounded-full bg-slate-800/90 overflow-hidden flex">
+        <div id="bar-2xx" class="h-full bg-emerald-400 transition-all duration-300" style="width: 0%"></div>
+        <div id="bar-429" class="h-full bg-amber-400 transition-all duration-300" style="width: 0%"></div>
+        <div id="bar-503" class="h-full bg-purple-400 transition-all duration-300" style="width: 0%"></div>
+        <div id="bar-5xx" class="h-full bg-rose-500 transition-all duration-300" style="width: 0%"></div>
+      </div>
+    </section>
+
+    <!-- Main Workbench: Live Request Feed + AI Incidents -->
+    <section class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+      <!-- Live Request Feed (7 cols) -->
+      <div class="xl:col-span-7 panel rounded-xl p-4 sm:p-5 flex flex-col space-y-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-slate-100">Live Request Stream</h2>
+            <p class="text-[11px] text-slate-400">Polling every 1.5s from gateway logs</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <label class="inline-flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer select-none">
+              <input id="filter-selected-only" type="checkbox" onchange="renderTraffic()" class="rounded border-slate-600 bg-slate-900 text-emerald-500" />
+              <span>Only active service</span>
+            </label>
+            <button id="pause-btn" onclick="togglePause()" class="px-2.5 py-1 rounded-md text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+              Pause
+            </button>
+          </div>
+        </div>
+
+        <!-- Filter Pills & Search -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1 text-xs" id="status-filters">
+            <button data-filter="ALL" onclick="setFilter('ALL')" class="filter-btn px-2.5 py-1 rounded-md bg-slate-700 text-white font-medium">All</button>
+            <button data-filter="2xx" onclick="setFilter('2xx')" class="filter-btn px-2.5 py-1 rounded-md bg-slate-900 text-slate-300 hover:bg-slate-800">2xx</button>
+            <button data-filter="429" onclick="setFilter('429')" class="filter-btn px-2.5 py-1 rounded-md bg-slate-900 text-slate-300 hover:bg-slate-800">429</button>
+            <button data-filter="503" onclick="setFilter('503')" class="filter-btn px-2.5 py-1 rounded-md bg-slate-900 text-slate-300 hover:bg-slate-800">503</button>
+            <button data-filter="5xx" onclick="setFilter('5xx')" class="filter-btn px-2.5 py-1 rounded-md bg-slate-900 text-slate-300 hover:bg-slate-800">5xx</button>
+          </div>
+          <input id="log-search" oninput="renderTraffic()" type="text" placeholder="Filter path or detail..." class="px-2.5 py-1 rounded-md bg-slate-950/80 border border-slate-800 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-slate-600 w-full sm:w-44" />
+        </div>
+
+        <div id="traffic-log" class="divide-y divide-slate-800/70 max-h-[420px] overflow-y-auto font-mono text-xs num">
+          <div class="py-6 text-center text-slate-500">Waiting for gateway traffic...</div>
+        </div>
+      </div>
+
+      <!-- Autonomous AI Incidents (5 cols) -->
+      <div class="xl:col-span-5 panel rounded-xl p-4 sm:p-5 flex flex-col space-y-3.5">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-slate-100">AI Root-Cause Incidents</h2>
+            <p class="text-[11px] text-slate-400">Automated diagnostics on circuit & upstream faults</p>
+          </div>
+          <span id="incident-count" class="px-2.5 py-0.5 rounded-full text-xs font-mono num bg-slate-800 text-slate-200 border border-slate-700">
+            0
+          </span>
+        </div>
+
+        <div id="incidents-list" class="space-y-3 max-h-[468px] overflow-y-auto pr-0.5">
+          <div class="rounded-lg border border-slate-800/80 bg-slate-950/50 p-4 text-xs text-slate-400">
+            No incidents logged yet. Trigger failures or chaos to generate a root-cause report.
+          </div>
+        </div>
+      </div>
+    </section>
   </div>
 
   <script>
+    const RECOVERY_MAX_SEC = 5;
+    let paused = false;
+    let activeFilter = "ALL";
+    let allLogs = [];
+    let allIncidents = [];
+    let lastServerTtl = 0;
+    let lastServerTtlAt = 0;
+
     function selectedService() {
       return document.getElementById("service-select").value;
+    }
+
+    function onServiceChange() {
+      lastServerTtl = 0;
+      refreshDashboard();
+    }
+
+    function togglePause() {
+      paused = !paused;
+      const btn = document.getElementById("pause-btn");
+      const dot = document.getElementById("live-dot");
+      btn.textContent = paused ? "Resume" : "Pause";
+      dot.className = paused
+        ? "h-2.5 w-2.5 rounded-full bg-amber-400"
+        : "h-2.5 w-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.7)]";
+      if (!paused) refreshDashboard();
+    }
+
+    function setFilter(f) {
+      activeFilter = f;
+      document.querySelectorAll(".filter-btn").forEach(btn => {
+        const match = btn.dataset.filter === f;
+        btn.className = match
+          ? "filter-btn px-2.5 py-1 rounded-md bg-slate-700 text-white font-medium"
+          : "filter-btn px-2.5 py-1 rounded-md bg-slate-900 text-slate-300 hover:bg-slate-800";
+      });
+      renderTraffic();
+    }
+
+    async function invokeServiceRoute(svc) {
+      if (svc === "bms_payment") {
+        return fetch("/bms_payment/api/pay", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ amount: 250, method: "UPI", upiId: "shakil@okaxis", userName: "SRE Probe" })
+        });
+      }
+      if (svc === "bms_booking") {
+        return fetch("/bms_booking/api/movies");
+      }
+      return fetch("/threadwear/api/products");
     }
 
     async function sendTraffic(count) {
       const svc = selectedService();
       for (let i = 0; i < count; i++) {
-        try {
-          if (svc === "bms_payment") {
-            await fetch("/bms_payment/api/pay", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ amount: 250, method: "UPI", upiId: "shakil@okaxis", userName: "SRE Probe" })
-            });
-          } else if (svc === "bms_booking") {
-            await fetch("/bms_booking/api/movies");
-          } else {
-            await fetch("/threadwear/api/products");
-          }
-        } catch (err) {}
-        await refreshDashboard();
+        try { await invokeServiceRoute(svc); } catch (_) {}
       }
+      await refreshDashboard();
+    }
+
+    async function sendBurst(count) {
+      const svc = selectedService();
+      await Promise.allSettled(Array.from({ length: count }, () => invokeServiceRoute(svc)));
+      await refreshDashboard();
     }
 
     async function toggleChaos(broken) {
@@ -123,77 +276,232 @@
       if (svc === "bms_payment") {
         await fetch(`/bms_payment/api/chaos/${broken}`, { method: "POST" });
       } else {
-        alert(`To test ${svc} crash: press Ctrl+C in its backend terminal, then send requests.`);
+        alert(`Chaos toggle endpoint is on bms_payment. For ${svc}, trigger upstream faults or bursts.`);
       }
       await refreshDashboard();
     }
 
+    function updateCountdownBar() {
+      const ttlEl = document.getElementById("cb-ttl");
+      const noteEl = document.getElementById("cb-ttl-note");
+      const barEl = document.getElementById("recovery-bar");
+      const stateText = document.getElementById("cb-state").textContent;
+
+      let remaining = lastServerTtl;
+      if (stateText === "OPEN" && lastServerTtl > 0) {
+        const elapsed = (Date.now() - lastServerTtlAt) / 1000;
+        remaining = Math.max(0, Number((lastServerTtl - elapsed).toFixed(1)));
+      }
+
+      ttlEl.textContent = remaining > 0 ? `${remaining}s` : "0s";
+      const pct = Math.min(100, Math.max(0, (remaining / RECOVERY_MAX_SEC) * 100));
+      barEl.style.width = `${pct}%`;
+
+      if (stateText === "OPEN" && remaining > 0) {
+        noteEl.textContent = "Failing fast (HTTP 503)";
+      } else if (stateText === "HALF_OPEN") {
+        noteEl.textContent = "Testing probe";
+      } else {
+        noteEl.textContent = "Ready";
+      }
+    }
+
+    function updateMetrics(logs) {
+      const total = logs.length;
+      document.getElementById("sample-size").textContent = `${total} reqs`;
+
+      if (!total) {
+        document.getElementById("avg-latency").textContent = "?";
+        document.getElementById("err-rate").textContent = "0.0% err";
+        ["2xx", "429", "503", "5xx"].forEach(k => {
+          document.getElementById(`cnt-${k}`).textContent = "0";
+          document.getElementById(`bar-${k}`).style.width = "0%";
+        });
+        return;
+      }
+
+      let c2xx = 0, c429 = 0, c503 = 0, c5xx = 0, latSum = 0, latCount = 0;
+      for (const item of logs) {
+        const s = Number(item.status || 0);
+        if (s >= 200 && s < 400) c2xx++;
+        else if (s === 429) c429++;
+        else if (s === 503) c503++;
+        else if (s >= 500) c5xx++;
+
+        if (typeof item.latency_ms === "number") {
+          latSum += item.latency_ms;
+          latCount++;
+        }
+      }
+
+      const avg = latCount ? `${Math.round(latSum / latCount)} ms` : "?";
+      const errPct = (((total - c2xx) / total) * 100).toFixed(1);
+      document.getElementById("avg-latency").textContent = avg;
+      const errEl = document.getElementById("err-rate");
+      errEl.textContent = `${errPct}% non-2xx`;
+      errEl.className = Number(errPct) > 0 ? "text-xs font-mono num text-rose-300" : "text-xs font-mono num text-emerald-300";
+
+      document.getElementById("cnt-2xx").textContent = c2xx;
+      document.getElementById("cnt-429").textContent = c429;
+      document.getElementById("cnt-503").textContent = c503;
+      document.getElementById("cnt-5xx").textContent = c5xx;
+
+      document.getElementById("bar-2xx").style.width = `${(c2xx / total) * 100}%`;
+      document.getElementById("bar-429").style.width = `${(c429 / total) * 100}%`;
+      document.getElementById("bar-503").style.width = `${(c503 / total) * 100}%`;
+      document.getElementById("bar-5xx").style.width = `${(c5xx / total) * 100}%`;
+    }
+
+    function renderTraffic() {
+      const box = document.getElementById("traffic-log");
+      const onlySelected = document.getElementById("filter-selected-only").checked;
+      const q = document.getElementById("log-search").value.trim().toLowerCase();
+      const svc = selectedService();
+
+      const filtered = allLogs.filter(item => {
+        if (onlySelected && item.service !== svc) return false;
+        const s = Number(item.status || 0);
+        if (activeFilter === "2xx" && !(s >= 200 && s < 400)) return false;
+        if (activeFilter === "429" && s !== 429) return false;
+        if (activeFilter === "503" && s !== 503) return false;
+        if (activeFilter === "5xx" && !(s >= 500 && s !== 503)) return false;
+        if (q) {
+          const hay = `${item.service || ""} ${item.method || ""} ${item.path || ""} ${item.status || ""} ${item.preview || ""}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      if (!filtered.length) {
+        box.innerHTML = `<div class="py-6 text-center text-slate-500">No matching requests in current view.</div>`;
+        return;
+      }
+
+      box.innerHTML = filtered.map(item => {
+        const s = Number(item.status || 0);
+        const badgeStyle = s < 400
+          ? "text-emerald-300 bg-emerald-500/10 border-emerald-500/25"
+          : s === 429
+          ? "text-amber-200 bg-amber-500/10 border-amber-500/25"
+          : s === 503
+          ? "text-purple-200 bg-purple-500/10 border-purple-500/25"
+          : "text-rose-300 bg-rose-500/10 border-rose-500/25";
+
+        const timeLabel = item.time ? new Date(item.time).toLocaleTimeString() : "";
+        return `
+          <div class="py-2 flex items-center justify-between gap-3">
+            <div class="min-w-0 flex items-center gap-2">
+              <span class="px-1.5 py-0.5 rounded border text-[11px] font-semibold shrink-0 ${badgeStyle}">${s}</span>
+              <span class="text-slate-300 shrink-0">${item.service || ""}</span>
+              <span class="text-slate-500 shrink-0">${item.method || ""} ${item.path || ""}</span>
+              <span class="text-slate-400 truncate">${item.preview || ""}</span>
+            </div>
+            <div class="flex items-center gap-2.5 shrink-0 text-[11px] text-slate-400">
+              <span>${item.latency_ms ?? ""}ms</span>
+              <span class="text-slate-500">${timeLabel}</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function copyTrace(traceId) {
+      if (!traceId || !navigator.clipboard) return;
+      navigator.clipboard.writeText(traceId).catch(() => {});
+    }
+
+    function renderIncidents() {
+      const list = document.getElementById("incidents-list");
+      document.getElementById("incident-count").textContent = allIncidents.length;
+
+      if (!allIncidents.length) {
+        list.innerHTML = `
+          <div class="rounded-lg border border-slate-800/80 bg-slate-950/50 p-4 text-xs text-slate-400">
+            No incidents logged yet. Trigger failures or chaos to generate a root-cause report.
+          </div>
+        `;
+        return;
+      }
+
+      list.innerHTML = allIncidents.map((inc, idx) => {
+        const shortTrace = inc.trace_id ? String(inc.trace_id).slice(0, 8) : "?";
+        const ts = inc.timestamp ? new Date(inc.timestamp).toLocaleTimeString() : "";
+        return `
+          <details ${idx === 0 ? "open" : ""} class="group rounded-lg border border-slate-800/90 bg-slate-950/60 p-3.5 text-xs">
+            <summary class="list-none cursor-pointer flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="px-2 py-0.5 rounded text-[10px] font-semibold uppercase bg-rose-500/15 text-rose-300 border border-rose-500/30 shrink-0">
+                  ${inc.severity || "HIGH"}
+                </span>
+                <span class="font-medium text-slate-100 truncate">${inc.service || "service"}</span>
+                <button type="button" onclick="event.preventDefault(); copyTrace('${inc.trace_id || ""}')" title="Copy full trace ID" class="font-mono text-[11px] text-slate-400 hover:text-slate-200">
+                  #${shortTrace}
+                </button>
+              </div>
+              <span class="text-[11px] text-slate-500 shrink-0 num">${ts}</span>
+            </summary>
+            <div class="mt-3 pt-2.5 border-t border-slate-800/70 space-y-1.5 leading-relaxed">
+              <p class="text-slate-200"><span class="text-slate-400">Cause:</span> ${inc.root_cause || ""}</p>
+              <p class="text-sky-300 font-mono text-[11px]"><span class="text-slate-400 font-sans">File:</span> ${inc.suspected_file || ""}</p>
+              <p class="text-emerald-300"><span class="text-slate-400">Fix:</span> ${inc.suggested_fix || ""}</p>
+            </div>
+          </details>
+        `;
+      }).join("");
+    }
+
     async function refreshDashboard() {
+      if (paused) return;
       try {
         const svc = selectedService();
         document.getElementById("active-svc-label").textContent = svc;
 
-        const statusRes = await fetch(`/admin/status?service=${svc}`);
+        const [statusRes, trafficRes, incRes] = await Promise.all([
+          fetch(`/admin/status?service=${svc}`),
+          fetch("/admin/traffic"),
+          fetch("/admin/incidents")
+        ]);
+
         const st = await statusRes.json();
         const stateEl = document.getElementById("cb-state");
         const badgeEl = document.getElementById("cb-badge");
+        const failures = Number(st.failures || 0);
 
-        stateEl.textContent = st.circuit_state;
-        document.getElementById("cb-failures").textContent = st.failures;
-        document.getElementById("cb-ttl").textContent = `${st.retry_after_sec}s`;
+        stateEl.textContent = st.circuit_state || "CLOSED";
+        document.getElementById("cb-failures").textContent = failures;
+        document.getElementById("failure-bar").style.width = `${Math.min(100, (failures / 3) * 100)}%`;
+
+        lastServerTtl = Number(st.retry_after_sec || 0);
+        lastServerTtlAt = Date.now();
+        updateCountdownBar();
 
         if (st.circuit_state === "OPEN") {
-          stateEl.className = "text-3xl font-extrabold text-rose-400";
-          badgeEl.textContent = "Tripped (Fail-Fast)";
-          badgeEl.className = "px-3 py-1 rounded-full text-xs font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/30";
+          stateEl.className = "text-2xl font-bold tracking-tight num text-rose-400";
+          badgeEl.textContent = "OPEN";
+          badgeEl.className = "px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-rose-500/15 text-rose-300 border border-rose-500/30";
         } else if (st.circuit_state === "HALF_OPEN") {
-          stateEl.className = "text-3xl font-extrabold text-amber-400";
-          badgeEl.textContent = "Probing Recovery";
-          badgeEl.className = "px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30";
+          stateEl.className = "text-2xl font-bold tracking-tight num text-amber-300";
+          badgeEl.textContent = "HALF_OPEN";
+          badgeEl.className = "px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/15 text-amber-200 border border-amber-500/30";
         } else {
-          stateEl.className = "text-3xl font-extrabold text-emerald-400";
-          badgeEl.textContent = "Healthy";
-          badgeEl.className = "px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
+          stateEl.className = "text-2xl font-bold tracking-tight num text-emerald-400";
+          badgeEl.textContent = "CLOSED";
+          badgeEl.className = "px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
         }
 
-        const trafficRes = await fetch("/admin/traffic");
         const trafficData = await trafficRes.json();
-        const box = document.getElementById("traffic-log");
+        allLogs = Array.isArray(trafficData.logs) ? trafficData.logs : [];
+        updateMetrics(allLogs);
+        renderTraffic();
 
-        if (trafficData.logs && trafficData.logs.length > 0) {
-          box.innerHTML = trafficData.logs.map(item => {
-            const color = item.status < 400 ? "text-emerald-400" : item.status === 503 ? "text-purple-400" : "text-rose-400";
-            const msg = `[${item.service.toUpperCase()} ${item.method} ${item.path} → HTTP ${item.status}] (${item.latency_ms} ms) ${item.preview}`;
-            return `<div class="flex justify-between border-b border-slate-800/60 pb-1 ${color}"><span class="truncate pr-4">${msg}</span><span class="text-slate-500 shrink-0">${new Date(item.time).toLocaleTimeString()}</span></div>`;
-          }).join("");
-        }
-
-        const incRes = await fetch("/admin/incidents");
         const incData = await incRes.json();
-        const list = document.getElementById("incidents-list");
-        document.getElementById("incident-count").textContent = `${incData.incidents.length} Incidents`;
-
-        if (incData.incidents.length > 0) {
-          list.innerHTML = incData.incidents.map(inc => `
-            <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-6 shadow-lg">
-              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <div class="flex items-center gap-3">
-                  <span class="px-2.5 py-0.5 rounded text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40">${inc.severity}</span>
-                  <span class="font-semibold text-white">Service: ${inc.service}</span>
-                  <span class="text-xs font-mono text-slate-400">Trace: ${inc.trace_id}</span>
-                </div>
-                <span class="text-xs text-slate-500">${new Date(inc.timestamp).toLocaleString()}</span>
-              </div>
-              <p class="text-sm text-slate-200 mb-2"><span class="text-slate-400 font-medium">Root Cause:</span> ${inc.root_cause}</p>
-              <p class="text-sm text-sky-300 mb-2"><span class="text-slate-400 font-medium">Suspected File:</span> <code class="bg-slate-800 px-2 py-0.5 rounded">${inc.suspected_file}</code></p>
-              <p class="text-sm text-emerald-300"><span class="text-slate-400 font-medium">Suggested Fix:</span> ${inc.suggested_fix}</p>
-            </div>
-          `).join("");
-        }
-      } catch (e) {}
+        allIncidents = Array.isArray(incData.incidents) ? incData.incidents : [];
+        renderIncidents();
+      } catch (_) {}
     }
 
     setInterval(refreshDashboard, 1500);
+    setInterval(updateCountdownBar, 200);
     refreshDashboard();
   </script>
 </body>
