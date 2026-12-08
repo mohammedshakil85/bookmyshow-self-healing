@@ -781,13 +781,21 @@ const isValidUpiHandle = (val) => {
 
       setLatestTicket(bookData);
       selectedSeatsRef.current = [];
-      const activeEm = getActiveUserEmailForTickets() || String(userEmail || savedProfile?.email || "").trim().toLowerCase();
-      const baseIds = activeEm ? readTicketsForEmail(activeEm) : [];
-      const updatedIds = [bookData._id, ...baseIds];
-      setMyTicketIds(updatedIds);
-      const tKey = getUserTicketKey(activeEm);
-      if (tKey) {
-        localStorage.setItem(tKey, JSON.stringify(updatedIds));
+      const isAdminBookingNow = Boolean(
+        isAdmin ||
+        (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("admin") === "true")
+      );
+      if (!isAdminBookingNow) {
+        const activeEm = getActiveUserEmailForTickets() || String(userEmail || savedProfile?.email || "").trim().toLowerCase();
+        if (activeEm) {
+          const baseIds = readTicketsForEmail(activeEm);
+          const updatedIds = Array.from(new Set([bookData._id, ...baseIds]));
+          setMyTicketIds(updatedIds);
+          const tKey = getUserTicketKey(activeEm);
+          if (tKey) {
+            localStorage.setItem(tKey, JSON.stringify(updatedIds));
+          }
+        }
       }
       setSelectedSeats([]);
       await fetchMovies();
@@ -830,8 +838,7 @@ const isValidUpiHandle = (val) => {
         const bRole = String(b?.bookedByRole || b?.role || "").trim().toLowerCase();
         if (bRole === "admin") return false;
         const bEm = String(b?.userEmail || b?.email || "").trim().toLowerCase();
-        if (bEm) return bEm === activeEmailNow;
-        return Array.isArray(effectiveTicketIds) && effectiveTicketIds.includes(b._id);
+        return Boolean(bEm) && bEm === activeEmailNow;
       })
     : [];
   const visibleBookings = isAdmin ? bookings : myBookings;
