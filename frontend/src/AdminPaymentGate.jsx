@@ -36,6 +36,14 @@ function parseAmountNumber(rawAmount) {
   return num.toFixed(2);
 }
 
+const isValidStrictUpi = (val) => {
+  const s = String(val || "").trim().toLowerCase();
+  if (!/^[a-z0-9._-]{2,64}@[a-z0-9]{2,24}$/.test(s)) return false;
+  const handle = s.split("@")[1] || "";
+  if (["gmail.com", "yahoo.com", "outlook.com", "hotmail.com", "icloud.com", "gmail", "yahoo", "outlook", "hotmail", "icloud"].includes(handle)) return false;
+  return /^(okaxis|okicici|okhdfcbank|oksbi|ybl|ibl|axl|paytm|upi|apl|rapl|axisbank|hdfcbank|icici|sbi|kotak|indus|federal|idbi|pnb|bob|boi|canara|unionbank|maharashtra|barodampay|jupiteraxis|sliceaxis|naviaxis|fifederal|freecharge|mobikwik|airtel|jio|amazonpay|postbank|timecosmos|yesbank|citi|hsbc|scb|dbs|rbl|aubank|equitas|ujjivan|bandhan|csb|dcb|kvb|tmb|cub|karur|southindian|nsdl|fis|fino|payu|razorpay|cashfree|phonepe|gpay|bharatpe)$/.test(handle);
+};
+
 function buildUpiIntentUrl({ upiId, amount, note, txnId }) {
   const params = new URLSearchParams({
     pa: (upiId || "mohammedshakil8584@okhdfcbank").trim(),
@@ -1135,7 +1143,7 @@ export default function AdminPaymentGate({
               <span className="text-base font-extrabold text-emerald-400">{displayAmount}</span>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]">
+            {!isRealPayOn && (<div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]">
               {[
                 { id: "UPI_QR", label: "UPI QR" },
                 { id: "RAZORPAY", label: "Razorpay" },
@@ -1194,7 +1202,7 @@ export default function AdminPaymentGate({
               </div>
             )}
 
-            {method === "RAZORPAY" && (
+            {!isRealPayOn && method === "RAZORPAY" && (
               <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-xs space-y-1">
                 <div className="font-bold text-white">Pay InstantShow - Razorpay</div>
                 <div className="text-neutral-400">
@@ -1205,7 +1213,7 @@ export default function AdminPaymentGate({
               </div>
             )}
 
-            {method === "UPI_ID" && (
+            {(isRealPayOn || method === "UPI_ID") && (
               <div className="space-y-1 text-xs">
                 <label className="text-neutral-300 block">UPI ID</label>
                 <input
@@ -1218,7 +1226,7 @@ export default function AdminPaymentGate({
               </div>
             )}
 
-            {method === "CARD" && (
+            {!isRealPayOn && method === "CARD" && (
               <div className="space-y-2 text-xs">
                 <div className="grid grid-cols-2 gap-2">
                   <div>
@@ -1272,7 +1280,7 @@ export default function AdminPaymentGate({
               </div>
             )}
 
-            {isRealPayOn && method !== "RAZORPAY" && (
+            {false && isRealPayOn && method !== "RAZORPAY" && (
               <div className="space-y-1 text-xs">
                 <label className="text-neutral-300 block">Bank / UPI Transaction / UTR Reference *</label>
                 <input
