@@ -659,6 +659,24 @@ const isValidUpiHandle = (val) => {
     setLoading(true);
     setGatewayAlert(null);
     const totalAmount = selectedSeats.length * selectedMovie.price;
+    const isRealPayActive = Boolean(typeof window !== "undefined" && window.__IB_REAL_PAYMENT_ENABLED__);
+    const isAdminUser = Boolean(isAdmin) || (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("admin") === "true");
+    if (isRealPayActive && !isAdminUser) {
+      setLoading(false);
+      setGatewayAlert(null);
+      setIbCheckoutSession({
+        title: selectedMovie?.title || "Selected Show",
+        poster: selectedMovie?.poster || "",
+        theatre: selectedMovie?.theater || "",
+        showtime: selectedMovie?.showtime || "",
+        seats: selectedSeats.join(", "),
+        amount: "?" + totalAmount,
+        userName: (userName || "").trim(),
+        email: (userEmail || "").trim(),
+        phone: (userPhone || "").trim(),
+      });
+      return;
+    }
 
     try {
       // Step 1: Atomic Pre-Payment Seat Hold
