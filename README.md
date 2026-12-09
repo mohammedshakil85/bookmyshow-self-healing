@@ -1,4 +1,4 @@
-﻿# InstantBook Show — Self-Healing Microservices Platform
+# InstantBook Show — Self-Healing Microservices Platform
 
 A full-stack ticket booking and self-healing microservices system built with **FastAPI**, **Node.js (Express)**, and **MongoDB Atlas**, featuring real-time circuit breaking, root-cause analysis (RCA), traffic telemetry, and automatic recovery.
 
