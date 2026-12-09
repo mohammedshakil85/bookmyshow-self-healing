@@ -3,9 +3,9 @@
 A full-stack ticket booking and self-healing microservices system built with **FastAPI**, **Node.js (Express)**, and **MongoDB Atlas**, featuring real-time circuit breaking, root-cause analysis (RCA), traffic telemetry, and automatic recovery.
 
 ## Live Links & Demo Video
-- **API Gateway & Telemetry Dashboard:** `https://bookmyshow-self-healing.onrender.com/dashboard`
-- **Frontend App:** `https://bookmyshow-self-healing.vercel.app`
-- **Walkthrough Video:** `Complete_Demo_With_Features.mp4`
+- **Self-Healing Telemetry Dashboard:** [Open Self-Healing Dashboard](https://bookmyshow-self-healing.onrender.com/dashboard)
+- **Live Website (Frontend App):** [Open InstantBook Show](https://bookmyshow-self-healing.vercel.app)
+- **Walkthrough Video:** [Watch Complete Demo Video](https://github.com/mohammedshakil85/bookmyshow-self-healing/blob/main/Complete_Demo_With_Features.mp4)
 
 ## Architecture Overview
 - **API Gateway (`gateway/main.py` — Port `10000`):** Proxies incoming requests (`/{service}/{path:path}`), tracks circuit breaker states (`CLOSED`, `OPEN`, `HALF_OPEN`), logs traffic traces (`/admin/traffic`), records incidents (`/admin/incidents`), and serves the live `/dashboard`.
