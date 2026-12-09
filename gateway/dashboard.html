@@ -210,6 +210,7 @@
     let allLogs = [];
     let allIncidents = [];
     let lastServerTtl = 0;
+    let manualHealHoldUntil = 0;
     let lastServerTtlAt = 0;
 
     function selectedService() {
@@ -275,6 +276,7 @@
       const svc = selectedService();
       if (svc === "bms_payment") {
         if (!broken) {
+          manualHealHoldUntil = Date.now() + 5000;
           lastServerTtl = 0;
           lastServerTtlAt = Date.now();
           document.getElementById("cb-state").textContent = "CLOSED";
@@ -287,6 +289,8 @@
           document.getElementById("cb-failures").textContent = "0";
           document.getElementById("failure-bar").style.width = "0%";
           updateCountdownBar();
+        } else {
+          manualHealHoldUntil = 0;
         }
         await fetch(`/bms_payment/api/chaos/${broken}`, { method: "POST" });
       } else {
@@ -477,6 +481,9 @@
         ]);
 
         const st = await statusRes.json();
+        if (Date.now() < manualHealHoldUntil && st.circuit_state === "OPEN") {
+          st = { ...st, circuit_state: "CLOSED", failures: 0, retry_after_sec: 0 };
+        }
         const stateEl = document.getElementById("cb-state");
         const badgeEl = document.getElementById("cb-badge");
         const failures = Number(st.failures || 0);
