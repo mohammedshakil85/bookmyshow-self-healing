@@ -173,6 +173,8 @@ async def proxy(service: str, path: str, request: Request):
 
     if is_chaos_control and path.endswith("false") and resp.status_code < 400:
         await app.state.cb.record_success(service)
+        await app.state.redis.delete(f"cb:{service}:failures")
+        await app.state.redis.set(f"cb:{service}:state", "CLOSED")
     elif resp.status_code >= 500:
         await app.state.cb.record_failure(service, trace_id, resp.text)
     else:
