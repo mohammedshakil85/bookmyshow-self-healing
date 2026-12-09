@@ -24,3 +24,11 @@ Browser / Client -> API Gateway (gateway/main.py, circuit_breaker.py, rate_limit
 1. Install Python dependencies (pip install -r requirements.txt) and Node dependencies as needed.
 2. Configure environment variables in .env (never commit secrets or credentials).
 3. Run load tests (node burst1600.js or node load_test_1000.js) and review DEMO_REPORT.md.
+
+---
+
+## Engineering Upgrades & Production Trade-Offs
+- **Atomic Seat Locking (`409 Conflict`):** Uses MongoDB conditional `findOneAndUpdate` against `bookedSeats` and non-expired `lockedSeats` (`expiresAt > now`) to prevent double-booking race conditions and return HTTP `409` on conflict.
+- **Idempotency Keys:** `Idempotency-Key` header/body support on `/api/seats/hold` and `/api/bookings/confirm` prevents duplicate bookings or conflicting retries under flaky networks.
+- **Circuit Breaker State Machine (`CLOSED -> OPEN -> HALF_OPEN -> CLOSED`):** Tracks failure thresholds, `opened_at` recovery timeout, single-probe gating in `HALF_OPEN`, and incident stream logging (`incident_stream`).
+- **Scaling Trade-Off:** Current locks/state work cleanly for single-service / single-DB setups; for multi-region high-contention scale, distributed Redis atomic locks (`SET NX PX`) + outbox/transactional payment sagas can be layered on.

@@ -1,4 +1,4 @@
-import dns from "node:dns";
+﻿import dns from "node:dns";
 dns.setServers(["8.8.8.8", "1.1.1.1"]);
 import express from "express";
 import mongoose from "mongoose";
@@ -12,8 +12,9 @@ app.use(cors());
 app.use(express.json());
 app.set("etag", false);
 
-const PORT = 5001;
+const PORT = process.env.PORT || 5001;
 const MONGO_URI = process.env.MONGO_URI || "mongodb://127.0.0.1:27017/bookmyshow_live";
+const LOCK_TTL_MS = Number(process.env.LOCK_TTL_MS || 60000);
 
 mongoose
   .connect(MONGO_URI)
@@ -36,7 +37,10 @@ const movieSchema = new mongoose.Schema({
   poster: String,
   bookedSeats: { type: [String], default: [] },
   lockedSeatIds: { type: [String], default: [] },
-  lockedSeats: { type: [{ seat: String, lockedBy: String, expiresAt: Date }], default: [] },
+  lockedSeats: {
+    type: [{ seat: String, lockedBy: String, expiresAt: Date }],
+    default: [],
+  },
 });
 
 const bookingSchema = new mongoose.Schema(
@@ -57,9 +61,21 @@ const bookingSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+const idempotencySchema = new mongoose.Schema(
+  {
+    key: { type: String, required: true, unique: true },
+    route: { type: String, required: true },
+    statusCode: { type: Number, required: true },
+    responseBody: { type: mongoose.Schema.Types.Mixed, required: true },
+    createdAt: { type: Date, default: Date.now, expires: 86400 },
+  }
+);
+
 const Movie = mongoose.model("Movie", movieSchema);
 const Booking = mongoose.model("Booking", bookingSchema);
+const IdempotencyRecord = mongoose.model("IdempotencyRecord", idempotencySchema);
 
+// Paste your INITIAL_MOVIES array here
 const INITIAL_MOVIES = [
   // --- REAL 2026 TAMIL, HINDI & HOLLYWOOD MOVIES ---
   { category: "Movies", title: "Parasakthi", genre: "Period • Political Drama", language: "Tamil", rating: "9.3/10", duration: "2h 46m", price: 240, theater: "Sathyam Cinemas: Royapettah, Chennai", showtime: "06:45 PM • Dolby Atmos", poster: "https://mir-s3-cdn-cf.behance.net/project_modules/max_1200_webp/2b0f1d218024629.679a5c1c4868c.jpg", bookedSeats: [] },
@@ -106,12 +122,55 @@ const INITIAL_MOVIES = [
   { category: "Premieres", title: "Slumdog: 33 Temple Road (Gala Premiere)", genre: "Drama • Festival Premiere", language: "Tamil / English", rating: "9.1/10", duration: "2h 24m", price: 320, theater: "SPI Palazzo: Forum Vijaya, Chennai", showtime: "07:45 PM • Gala Premiere", poster: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSRMweCfoZ_gZJRC8IFeCoaozx3OQMDi4kmYNcP4BXmXw&s=10", bookedSeats: [] }
 ];
 
+function normalizeSeats(seats) {
+  if (!Array.isArray(seats)) return [];
+  return [...new Set(seats.map((s) => String(s).trim().toUpperCase()).filter(Boolean))];
+}
+
+function getIdempotencyKey(req) {
+  const headerKey = req.get("Idempotency-Key") || req.get("x-idempotency-key");
+  const bodyKey = req.body?.idempotencyKey;
+  const raw = String(headerKey || bodyKey || "").trim();
+  return raw ? raw.slice(0, 128) : "";
+}
+
+async function getSavedIdempotentResponse(key, route) {
+  if (!key) return null;
+  return IdempotencyRecord.findOne({ key: `${route}:${key}` }).lean();
+}
+
+async function saveIdempotentResponse(key, route, statusCode, responseBody) {
+  if (!key) return;
+  try {
+    await IdempotencyRecord.updateOne(
+      { key: `${route}:${key}` },
+      {
+        $setOnInsert: {
+          key: `${route}:${key}`,
+          route,
+          statusCode,
+          responseBody,
+        },
+      },
+      { upsert: true }
+    );
+  } catch (_) {}
+}
+
+async function purgeExpiredLocks(movieId, now = new Date()) {
+  await Movie.updateOne(
+    { _id: movieId, "lockedSeats.expiresAt": { $lte: now } },
+    { $pull: { lockedSeats: { expiresAt: { $lte: now } } } }
+  );
+}
+
 async function seedMovies() {
+  if (!INITIAL_MOVIES.length) return;
   const count = await Movie.countDocuments();
   if (count >= 34) return;
   await Movie.deleteMany({});
   await Movie.insertMany(INITIAL_MOVIES);
-  console.log("[Booking Service] Seeded 30 live shows across India");
+  console.log("[Booking Service] Seeded live shows");
 }
 
 app.get("/api/health", (req, res) => {
@@ -120,23 +179,31 @@ app.get("/api/health", (req, res) => {
 
 app.get("/api/movies", async (req, res) => {
   try {
-    const movies = await Movie.find();
-    res.json(movies);
+    const now = new Date();
+    const movies = await Movie.find().lean();
+    const sanitized = movies.map((m) => ({
+      ...m,
+      lockedSeats: (m.lockedSeats || []).filter((l) => new Date(l.expiresAt) > now),
+      lockedSeatIds: (m.lockedSeats || [])
+        .filter((l) => new Date(l.expiresAt) > now)
+        .map((l) => l.seat),
+    }));
+    res.json(sanitized);
   } catch {
     res.status(500).json({ message: "Failed to fetch movies" });
   }
 });
 
-
-
 app.post("/api/movies/reseed", async (req, res) => {
   try {
     await Movie.deleteMany({});
-    await Movie.insertMany(INITIAL_MOVIES);
+    if (INITIAL_MOVIES.length) {
+      await Movie.insertMany(INITIAL_MOVIES);
+    }
     const all = await Movie.find();
     res.json({ reseeded: true, count: all.length });
   } catch {
-    res.status(500).json({ message: "Failed to reseed 30 movies" });
+    res.status(500).json({ message: "Failed to reseed movies" });
   }
 });
 
@@ -144,77 +211,131 @@ app.post("/api/seats/reset", async (req, res) => {
   try {
     await Movie.updateMany({}, { $set: { bookedSeats: [], lockedSeatIds: [], lockedSeats: [] } });
     await Booking.deleteMany({});
+    await IdempotencyRecord.deleteMany({});
     res.json({ reset: true, message: "All theatre seats, locks, and booking records cleared across all shows!" });
-  } catch (err) {
+  } catch {
     res.status(500).json({ message: "Failed to reset seats and bookings" });
   }
 });
 
 app.post("/api/seats/hold", async (req, res) => {
   try {
-    const { movieId, seats, userName } = req.body;
-    const now = new Date();
-    const expiresAt = new Date(now.getTime() + 60000);
-    const expiredDocs = await Movie.findOne({ _id: movieId, "lockedSeats.expiresAt": { $lte: now } });
-    if (expiredDocs) {
-      const expiredNames = expiredDocs.lockedSeats.filter((l) => l.expiresAt <= now).map((l) => l.seat);
-      if (expiredNames.length) {
-        await Movie.updateOne(
-          { _id: movieId },
-          { $pull: { lockedSeats: { expiresAt: { $lte: now } }, lockedSeatIds: { $in: expiredNames } } }
-        );
-      }
+    const seats = normalizeSeats(req.body?.seats);
+    const { movieId, userName } = req.body || {};
+    const locker = String(userName || "Guest").trim() || "Guest";
+    const idemKey = getIdempotencyKey(req);
+
+    if (!movieId || !seats.length) {
+      return res.status(400).json({ message: "movieId and valid seats are required" });
     }
-    const lockEntries = seats.map((s) => ({ seat: s, lockedBy: userName || "Guest", expiresAt }));
+
+    const cached = await getSavedIdempotentResponse(idemKey, "seats_hold");
+    if (cached) {
+      return res.status(cached.statusCode).json(cached.responseBody);
+    }
+
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + LOCK_TTL_MS);
+
+    await purgeExpiredLocks(movieId, now);
+
+    const lockEntries = seats.map((seat) => ({ seat, lockedBy: locker, expiresAt }));
+
     const movie = await Movie.findOneAndUpdate(
       {
         _id: movieId,
         bookedSeats: { $nin: seats },
-        lockedSeatIds: { $nin: seats },
+        lockedSeats: {
+          $not: {
+            $elemMatch: {
+              seat: { $in: seats },
+              expiresAt: { $gt: now },
+            },
+          },
+        },
       },
       {
-        $addToSet: { lockedSeatIds: { $each: seats } },
         $push: { lockedSeats: { $each: lockEntries } },
       },
       { new: true }
     );
+
     if (!movie) {
-      return res.status(409).json({
+      const conflictBody = {
+        held: false,
+        code: "SEAT_CONFLICT",
         message: `Seat ${seats.join(", ")} is already locked or booked by another user! Payment was NOT initiated.`,
-      });
+      };
+      await saveIdempotentResponse(idemKey, "seats_hold", 409, conflictBody);
+      return res.status(409).json(conflictBody);
     }
-    res.json({ held: true, expiresAt });
+
+    const activeLocks = (movie.lockedSeats || [])
+      .filter((l) => new Date(l.expiresAt) > now)
+      .map((l) => l.seat);
+    await Movie.updateOne({ _id: movieId }, { $set: { lockedSeatIds: activeLocks } });
+
+    const okBody = { held: true, lockedBy: locker, seats, expiresAt };
+    await saveIdempotentResponse(idemKey, "seats_hold", 200, okBody);
+    return res.json(okBody);
   } catch {
-    res.status(500).json({ message: "Seat lock check failed" });
+    return res.status(500).json({ message: "Seat lock check failed" });
   }
 });
 
 app.post("/api/seats/release", async (req, res) => {
   try {
-    const { movieId, seats } = req.body;
-    await Movie.updateOne(
+    const seats = normalizeSeats(req.body?.seats);
+    const { movieId, userName } = req.body || {};
+    if (!movieId || !seats.length) {
+      return res.status(400).json({ message: "movieId and valid seats are required" });
+    }
+
+    const pullFilter = userName
+      ? { seat: { $in: seats }, lockedBy: String(userName).trim() }
+      : { seat: { $in: seats } };
+
+    const updated = await Movie.findOneAndUpdate(
       { _id: movieId },
-      { $pull: { lockedSeatIds: { $in: seats }, lockedSeats: { seat: { $in: seats } } } }
+      { $pull: { lockedSeats: pullFilter } },
+      { new: true }
     );
-    res.json({ released: true });
+
+    const now = new Date();
+    const activeLocks = (updated?.lockedSeats || [])
+      .filter((l) => new Date(l.expiresAt) > now)
+      .map((l) => l.seat);
+    await Movie.updateOne({ _id: movieId }, { $set: { lockedSeatIds: activeLocks } });
+
+    return res.json({ released: true, seats });
   } catch {
-    res.status(500).json({ message: "Failed to release lock" });
+    return res.status(500).json({ message: "Failed to release lock" });
   }
 });
 
 app.post("/api/bookings/confirm", async (req, res) => {
   try {
-    const { movieId, userName, userEmail, seats, amount, paymentId, paymentMethod, requireVerifiedPayment } = req.body;
+    const seats = normalizeSeats(req.body?.seats);
+    const { movieId, userName, userEmail, amount, paymentId, paymentMethod, requireVerifiedPayment } = req.body || {};
+    const locker = String(userName || "Guest User").trim() || "Guest User";
+    const idemKey = getIdempotencyKey(req);
 
-    if (!movieId || !seats?.length || !paymentId) {
+    if (!movieId || !seats.length || !paymentId) {
       return res.status(400).json({ message: "Missing booking or payment details" });
+    }
+
+    const cached = await getSavedIdempotentResponse(idemKey, "bookings_confirm");
+    if (cached) {
+      return res.status(cached.statusCode).json(cached.responseBody);
     }
 
     const mustVerifyPayment = Boolean(requireVerifiedPayment) || String(paymentId).startsWith("pay_");
     if (mustVerifyPayment) {
       try {
         const payBase = process.env.PAYMENT_SERVICE_URL || "http://127.0.0.1:5002";
-        const checkRes = await fetch(`${payBase}/api/payments/verified/${encodeURIComponent(String(paymentId).trim())}`);
+        const checkRes = await fetch(
+          `${payBase}/api/payments/verified/${encodeURIComponent(String(paymentId).trim())}`
+        );
         const checkData = await checkRes.json().catch(() => ({}));
         if (!checkRes.ok || !checkData?.verified) {
           return res.status(402).json({
@@ -228,18 +349,47 @@ app.post("/api/bookings/confirm", async (req, res) => {
       }
     }
 
+    const now = new Date();
+    await purgeExpiredLocks(movieId, now);
+
     const movie = await Movie.findOneAndUpdate(
-      { _id: movieId, bookedSeats: { $nin: seats } },
-      { $addToSet: { bookedSeats: { $each: seats } }, $pull: { lockedSeatIds: { $in: seats }, lockedSeats: { seat: { $in: seats } } } },
+      {
+        _id: movieId,
+        bookedSeats: { $nin: seats },
+        lockedSeats: {
+          $not: {
+            $elemMatch: {
+              seat: { $in: seats },
+              expiresAt: { $gt: now },
+              lockedBy: { $ne: locker },
+            },
+          },
+        },
+      },
+      {
+        $addToSet: { bookedSeats: { $each: seats } },
+        $pull: { lockedSeats: { seat: { $in: seats } } },
+      },
       { new: true }
     );
+
     if (!movie) {
-      return res.status(409).json({ message: "Seat already booked by another user! Please choose another seat." });
+      const conflictBody = {
+        code: "SEAT_ALREADY_BOOKED_OR_LOCKED",
+        message: "Seat already booked or locked by another user! Please choose another seat.",
+      };
+      await saveIdempotentResponse(idemKey, "bookings_confirm", 409, conflictBody);
+      return res.status(409).json(conflictBody);
     }
+
+    const activeLocks = (movie.lockedSeats || [])
+      .filter((l) => new Date(l.expiresAt) > now)
+      .map((l) => l.seat);
+    await Movie.updateOne({ _id: movieId }, { $set: { lockedSeatIds: activeLocks } });
 
     const booking = await Booking.create({
       bookingCode: "BMS" + Date.now().toString().slice(-6),
-      userName: userName || "Guest User",
+      userName: locker,
       userEmail: userEmail || "user@bookmyshow.in",
       movieId: movie._id,
       movieTitle: movie.title,
@@ -252,9 +402,10 @@ app.post("/api/bookings/confirm", async (req, res) => {
       status: "CONFIRMED",
     });
 
-    res.status(201).json(booking);
+    await saveIdempotentResponse(idemKey, "bookings_confirm", 201, booking.toObject());
+    return res.status(201).json(booking);
   } catch {
-    res.status(500).json({ message: "Booking confirmation failed" });
+    return res.status(500).json({ message: "Booking confirmation failed" });
   }
 });
 

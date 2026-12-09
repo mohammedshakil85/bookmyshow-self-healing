@@ -6,3 +6,6 @@ __pycache__/
 *.pyc
 load_test_1000.js
 rzp-key.csv
+
+.env
+backend/.env
