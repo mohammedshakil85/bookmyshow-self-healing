@@ -1,6 +1,6 @@
 #!/bin/bash
 cd /app/backend
-node booking_service.js &
+PORT=5001 node booking_service.js &
 node payment_service.js &
 sleep 2
 cd /app
