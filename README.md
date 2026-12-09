@@ -7,8 +7,10 @@ A full-stack ticket booking and self-healing microservices system built with **F
 - **Live Website (Frontend App):** [Open InstantBook Show](https://bookmyshow-self-healing.vercel.app)
 - **Walkthrough Video:** [Watch Complete Demo Video](https://github.com/mohammedshakil85/bookmyshow-self-healing/blob/main/Complete_Demo_With_Features.mp4)
 
-## Architecture Overview
-- **API Gateway (`gateway/main.py` — Port `10000`):** Proxies incoming requests (`/{service}/{path:path}`), tracks circuit breaker states (`CLOSED`, `OPEN`, `HALF_OPEN`), logs traffic traces (`/admin/traffic`), records incidents (`/admin/incidents`), and serves the live `/dashboard`.
+## Architecture Overview          
+- **API Gateway (`gateway/main.py` — Port `10000`):**
+
+ Proxies incoming requests (`/{service}/{path:path}`), tracks circuit breaker states (`CLOSED`, `OPEN`, `HALF_OPEN`), logs traffic traces (`/admin/traffic`), records incidents (`/admin/incidents`), and serves the live `/dashboard`.
 - **Booking Service (`backend/booking_service.js` — Port `5001`):** Handles movies/events listings (`/api/movies`), seat locking/release (`/api/seats/hold`, `/api/seats/release`), and booking confirmation/history (`/api/bookings/confirm`, `/api/bookings`) backed by MongoDB Atlas (`movies`, `bookings`, `idempotencyrecords`).
 - **Payment Service (`backend/payment_service.js` — Port `5002`):** Handles payment processing (`/api/pay`, Razorpay order/verify/webhook routes) and supports chaos fault injection (`/api/chaos/:state`) with automatic recovery.
 
