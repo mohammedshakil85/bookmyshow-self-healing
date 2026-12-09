@@ -6,6 +6,8 @@ import cors from "cors";
 import dotenv from "dotenv";
 
 dotenv.config();
+process.on("uncaughtException", (err) => console.error("[Booking Service] Uncaught Exception:", err));
+process.on("unhandledRejection", (err) => console.error("[Booking Service] Unhandled Rejection:", err));
 
 const app = express();
 app.use(cors());
