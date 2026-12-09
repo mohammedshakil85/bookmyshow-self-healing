@@ -274,6 +274,20 @@
     async function toggleChaos(broken) {
       const svc = selectedService();
       if (svc === "bms_payment") {
+        if (!broken) {
+          lastServerTtl = 0;
+          lastServerTtlAt = Date.now();
+          document.getElementById("cb-state").textContent = "CLOSED";
+          document.getElementById("cb-state").className = "text-2xl font-bold tracking-tight num text-emerald-400";
+          const badgeEl = document.getElementById("cb-badge");
+          if (badgeEl) {
+            badgeEl.textContent = "CLOSED";
+            badgeEl.className = "px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
+          }
+          document.getElementById("cb-failures").textContent = "0";
+          document.getElementById("failure-bar").style.width = "0%";
+          updateCountdownBar();
+        }
         await fetch(`/bms_payment/api/chaos/${broken}`, { method: "POST" });
       } else {
         alert(`Chaos toggle endpoint is on bms_payment. For ${svc}, trigger upstream faults or bursts.`);
