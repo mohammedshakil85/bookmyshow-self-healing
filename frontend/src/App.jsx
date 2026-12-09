@@ -881,17 +881,15 @@ const isValidUpiHandle = (val) => {
 
       {ibSreDrawerOpen && (
         <div className="fixed bottom-16 right-4 z-50 w-80 max-w-[92vw] rounded-2xl bg-neutral-950/95 border border-white/15 p-4 text-xs text-neutral-200 shadow-2xl ib-modal-enter">
-          <div className="flex items-center justify-between mb-2">
-            <span className="font-semibold text-white">Self-Healing SRE Telemetry</span>
-            <button type="button" onClick={() => setIbSreDrawerOpen(false)} className="text-neutral-400 hover:text-white">✕</button>
+          <div className="flex items-center justify-between mb-2.5">
+            <span className="font-semibold text-white">Self-Healing Gateway Status</span>
+            <button type="button" onClick={() => setIbSreDrawerOpen(false)} className="text-neutral-400 hover:text-white">?</button>
           </div>
-          <p className="text-neutral-400 leading-relaxed mb-2">
-            34 custom posters intact, zero-crop poster boxes active, and admin-controlled payment gate live.
-          </p>
-          <div className="rounded-xl bg-white/5 p-2.5 space-y-1 text-[11px] text-neutral-300">
-            <div>• Real Payment Gate: <span className={ibRealPaymentEnabled ? "text-emerald-400 font-semibold" : "text-amber-300 font-semibold"}>{ibRealPaymentEnabled ? "ON (Users can pay)" : "OFF (Admin locked)"}</span></div>
-            <div>• Poster Frame Mode: Full Uncropped + Ambient Fill</div>
-            <div>• Recovery Guard: Ready</div>
+          <div className="rounded-xl bg-white/5 p-3 space-y-1.5 text-[11px] text-neutral-300">
+            <div>? Circuit Breaker: <span className={circuitState === "OPEN" ? "text-rose-400 font-semibold" : "text-emerald-400 font-semibold"}>{circuitState}</span></div>
+            <div>? Payment Chaos / Recovery: <span className="text-amber-300 font-semibold">{paymentChaos || circuitState === "OPEN" ? "Degraded / Healing" : "Healthy"}</span></div>
+            <div>? Payment Gate: <span className={ibRealPaymentEnabled ? "text-emerald-400 font-semibold" : "text-amber-300 font-semibold"}>{ibRealPaymentEnabled ? "ON" : "OFF"}</span></div>
+            <div>? User Ticket Isolation: <span className="text-emerald-400 font-semibold">Active (Admin bookings hidden from users)</span></div>
           </div>
         </div>
       )}
