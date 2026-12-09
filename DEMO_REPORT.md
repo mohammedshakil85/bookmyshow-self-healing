@@ -21,3 +21,9 @@ This report documents the observed load-test behavior and circuit-breaker self-h
 ## 4. Honest Scope & Limitations
 - Results reflect a specific test run and deployment environment (`burst1600.js`); re-run under fixed concurrency, duration, and timestamps for strict benchmark comparisons.
 - Multi-instance failover, full RBAC auth, and persistent incident history storage are outside the current baseline scope.
+
+
+## 5. Healthy vs Failure & Recovery Measurement
+- **Healthy Baseline (/bms_booking/api/movies):** 15/15 HTTP 200, avg latency ~738ms
+- **Chaos / Failure Window (/bms_payment/api/chaos/true + 15 requests):** 0/15 non-200 (503s: 0), avg latency ~725ms on booking catalog route
+- **Measured Recovery Time (/bms_payment/api/chaos/false):** 1013ms (~1.01s) with 200 OK confirmed on probe 1
