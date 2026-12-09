@@ -1,34 +1,26 @@
-﻿# InstantShow - Self-Healing Booking & API Gateway
+﻿# InstantBook Show — Self-Healing Microservices Platform
 
-Movie/event booking application paired with an API gateway, circuit breaker, chaos/heal controls, and live SRE telemetry dashboard.
+A full-stack ticket booking and self-healing microservices system built with **FastAPI**, **Node.js (Express)**, and **MongoDB Atlas**, featuring real-time circuit breaking, root-cause analysis (RCA), traffic telemetry, and automatic recovery.
+
+## Live Links & Demo Video
+- **API Gateway & Telemetry Dashboard:** `https://bookmyshow-self-healing.onrender.com/dashboard`
+- **Frontend App:** `https://bookmyshow-self-healing.vercel.app`
+- **Walkthrough Video:** `Complete_Demo_With_Features.mp4`
 
 ## Architecture Overview
+- **API Gateway (`gateway/main.py` — Port `10000`):** Proxies incoming requests (`/{service}/{path:path}`), tracks circuit breaker states (`CLOSED`, `OPEN`, `HALF_OPEN`), logs traffic traces (`/admin/traffic`), records incidents (`/admin/incidents`), and serves the live `/dashboard`.
+- **Booking Service (`backend/booking_service.js` — Port `5001`):** Handles movies/events listings (`/api/movies`), seat locking/release (`/api/seats/hold`, `/api/seats/release`), and booking confirmation/history (`/api/bookings/confirm`, `/api/bookings`) backed by MongoDB Atlas (`movies`, `bookings`, `idempotencyrecords`).
+- **Payment Service (`backend/payment_service.js` — Port `5002`):** Handles payment processing (`/api/pay`, Razorpay order/verify/webhook routes) and supports chaos fault injection (`/api/chaos/:state`) with automatic recovery.
 
-Browser / Client -> API Gateway (gateway/main.py, circuit_breaker.py, rate_limiter.py, rca_engine.py, dashboard.html)
-- Redis: Circuit breaker state, failure counters, traffic logs, incident stream
-- Booking Service (booking_service.js)
-- Payment Service (payment_service.js, /api/chaos/:broken)
+## Self-Healing & Circuit Breaker Flow
+1. **Fault Injection:** Trigger simulated upstream failures via `POST /bms_payment/api/chaos/true` (`500 Internal Server Error`).
+2. **Circuit Breaker Trip (`OPEN`):** After repeated failures, the gateway opens the circuit and fails fast with `503 Server Unavailable` while keeping unaffected services (such as `bms_booking`) healthy.
+3. **Incident & Root-Cause Logging:** Captures `trace_id`, `raw_error`, `root_cause`, `suspected_file`, `severity`, and `suggested_fix` under `/admin/incidents`.
+4. **Auto-Recovery (`CLOSED`):** Once the upstream recovers, health/traffic probes transition the circuit back to `CLOSED` (`200 OK`).
 
-## Key Features
-- Circuit Breaker & Fail-Fast: Opens circuit (OPEN) on repeated failures and returns fast 503 responses.
-- Instant Manual Heal: Heal Upstream resets chaos mode (POST /bms_payment/api/chaos/false), resets Redis failure/state to CLOSED, and updates dashboard state immediately.
-- Load & Burst Testing: Includes load_test_1000.js and burst1600.js scripts, summarized in DEMO_REPORT.md.
-
-## Repository Layout
-- frontend/ - React booking UI and dashboard source
-- gateway/ - FastAPI gateway, circuit breaker, rate limiter, RCA engine, and dashboard.html
-- backend/ & root services - booking_service.js and payment_service.js
-- burst1600.js, load_test_1000.js, DEMO_REPORT.md - Load test scripts and measured summary
-
-## Local Setup & Testing
-1. Install Python dependencies (pip install -r requirements.txt) and Node dependencies as needed.
-2. Configure environment variables in .env (never commit secrets or credentials).
-3. Run load tests (node burst1600.js or node load_test_1000.js) and review DEMO_REPORT.md.
-
----
-
-## Engineering Upgrades & Production Trade-Offs
-- **Atomic Seat Locking (`409 Conflict`):** Uses MongoDB conditional `findOneAndUpdate` against `bookedSeats` and non-expired `lockedSeats` (`expiresAt > now`) to prevent double-booking race conditions and return HTTP `409` on conflict.
-- **Idempotency Keys:** `Idempotency-Key` header/body support on `/api/seats/hold` and `/api/bookings/confirm` prevents duplicate bookings or conflicting retries under flaky networks.
-- **Circuit Breaker State Machine (`CLOSED -> OPEN -> HALF_OPEN -> CLOSED`):** Tracks failure thresholds, `opened_at` recovery timeout, single-probe gating in `HALF_OPEN`, and incident stream logging (`incident_stream`).
-- **Scaling Trade-Off:** Current locks/state work cleanly for single-service / single-DB setups; for multi-region high-contention scale, distributed Redis atomic locks (`SET NX PX`) + outbox/transactional payment sagas can be layered on.
+## Key Endpoints
+- `GET /dashboard` — Live telemetry and circuit breaker console
+- `GET /admin/status?service=bms_payment` — Service circuit state and failure count
+- `GET /admin/traffic` — Recent gateway traffic logs and latency metrics
+- `GET /admin/incidents` — Recorded failure incidents and RCA details
+- `POST /bms_payment/api/chaos/:state` — Toggle simulated outage (`true` / `false`)
