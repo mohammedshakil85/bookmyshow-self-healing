@@ -73,6 +73,10 @@ const idempotencySchema = new mongoose.Schema(
   }
 );
 
+movieSchema.index({ bookedSeats: 1 });
+movieSchema.index({ "lockedSeats.seat": 1, "lockedSeats.expiresAt": 1 });
+bookingSchema.index({ movieId: 1, createdAt: -1 });
+
 const Movie = mongoose.model("Movie", movieSchema);
 const Booking = mongoose.model("Booking", bookingSchema);
 const IdempotencyRecord = mongoose.model("IdempotencyRecord", idempotencySchema);
