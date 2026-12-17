@@ -185,6 +185,15 @@ async def proxy(service: str, path: str, request: Request):
             )
         finally:
             app.state.upstream_sem.release()
+    except httpx.TimeoutException as exc:
+        lat = round((time.perf_counter() - start) * 1000, 2)
+        await app.state.cb.record_failure(service, trace_id, str(exc))
+        await push_traffic_log(app.state.redis, service, request.method, path, 504, lat, f"Upstream timeout: {exc}")
+        return Response(
+            f'{{"error":"Upstream timeout","trace_id":"{trace_id}","detail":"{exc}"}}',
+            status_code=504,
+            media_type="application/json",
+        )
     except httpx.RequestError as exc:
         lat = round((time.perf_counter() - start) * 1000, 2)
         await app.state.cb.record_failure(service, trace_id, str(exc))
