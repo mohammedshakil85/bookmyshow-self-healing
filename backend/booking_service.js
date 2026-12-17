@@ -303,17 +303,11 @@ app.post("/api/seats/release", async (req, res) => {
       ? { seat: { $in: seats }, lockedBy: String(userName).trim() }
       : { seat: { $in: seats } };
 
-    const updated = await Movie.findOneAndUpdate(
+    await Movie.findOneAndUpdate(
       { _id: movieId },
       { $pull: { lockedSeats: pullFilter } },
       { new: true }
     );
-
-    const now = new Date();
-    const activeLocks = (updated?.lockedSeats || [])
-      .filter((l) => new Date(l.expiresAt) > now)
-      .map((l) => l.seat);
-    await Movie.updateOne({ _id: movieId }, { $set: { lockedSeatIds: activeLocks } });
 
     return res.json({ released: true, seats });
   } catch {
