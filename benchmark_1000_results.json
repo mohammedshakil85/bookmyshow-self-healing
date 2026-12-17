@@ -1,16 +1,23 @@
 {
   "total_users": 1000,
-  "concurrency": 1000,
-  "elapsed_sec": 35.95,
-  "throughput_rps": 27.82,
-  "p50_ms": 10741.54,
-  "p95_ms": 30819.86,
-  "p99_ms": 33347.02,
+  "concurrency": 200,
+  "elapsed_sec": 44.58,
+  "throughput_rps": 22.43,
+  "p50_ms": 2335.47,
+  "p95_ms": 30148.95,
+  "p99_ms": 30349.69,
   "statuses": {
-    "409": 7,
-    "500": 723,
-    "200": 5,
-    "ERR:ReadTimeout": 101,
-    "502": 164
-  }
+    "500": 623,
+    "200": 13,
+    "ERR:ReadTimeout": 99,
+    "502": 264,
+    "503": 1
+  },
+  "post_load_admin_status": {
+    "service": "bms_booking",
+    "circuit_state": "OPEN",
+    "failures": 98,
+    "retry_after_sec": 0
+  },
+  "post_load_traffic_entries": 30
 }
