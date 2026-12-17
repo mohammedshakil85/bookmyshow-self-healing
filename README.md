@@ -13,17 +13,18 @@
 - **Repeatable Load Benchmark (`benchmark_stage3.py` -> `benchmark_results.json`):**
   - **Trial 1 (200 requests, 25 concurrency):** `10.72 req/s` | `p50: 2103.88 ms` | `p95: 3007.99 ms` | `p99: 3259.76 ms` | statuses `{"200": 103, "409": 97}`
   - **Trial 2 (200 requests, 25 concurrency):** `10.82 req/s` | `p50: 2158.86 ms` | `p95: 2713.83 ms` | `p99: 2785.46 ms` | statuses `{"200": 103, "409": 97}`
-- **1,000-User Concurrency Benchmark (`benchmark_1000.py` -> `benchmark_1000_results.json`):**
-  - **Run 1 (1,000 users, `35.95s`):** `27.82 req/s` | `p50: 10741.54 ms` | `p95: 30819.86 ms` | `p99: 33347.02 ms` | statuses `{"200": 5, "409": 7, "500": 723, "502": 164, "ERR:ReadTimeout": 101}`
-  - **Run 2 (1,000 users, 200 concurrency, `44.58s`):** `22.43 req/s` | `p50: 2335.47 ms` | `p95: 30148.95 ms` | `p99: 30349.69 ms` | statuses `{"500": 623, "200": 13, "ERR:ReadTimeout": 99, "502": 264, "503": 1}`
-  - **Run 3 (1,000 users, 200 concurrency, `26.92s`):** `37.15 req/s` | `p50: 1935.41 ms` | `p95: 20550.22 ms` | `p99: 26056.94 ms` | statuses `{"500": 576, "502": 175, "503": 249}` (`0` read timeouts; post-load `/admin/status`: `"circuit_state": "OPEN"`, `failures: 53`, `30` traffic entries).
-  - **Run 4 (1,000 users, 200 concurrency, `96.95s`):** `10.31 req/s` | `p50: 24092.56 ms` | `p95: 30118.43 ms` | `p99: 30173.48 ms` | statuses `{"200": 196, "500": 318, "502": 186, "ERR:ReadTimeout": 298, "503": 2}` (`196` successful seat holds; post-load `/admin/status`: `"circuit_state": "OPEN"`, `failures: 87`, `30` traffic entries).
+- **1,000-User Concurrency Benchmark (`benchmark_1000.py` -> `benchmark_1000_results.json` — 1,000 users, 200 concurrency):**
+  - **Run 1 (`35.95s`, `27.82 req/s`):** `p50: 10741.54 ms` | `p95: 30819.86 ms` | `p99: 33347.02 ms` | statuses `{"200": 5, "409": 7, "500": 723, "502": 164, "ERR:ReadTimeout": 101}` (un-tuned baseline).
+  - **Run 2 (`44.58s`, `22.43 req/s`):** `p50: 2335.47 ms` | `p95: 30148.95 ms` | `p99: 30349.69 ms` | statuses `{"500": 623, "200": 13, "ERR:ReadTimeout": 99, "502": 264, "503": 1}` (added `httpx` connection pool limits + Mongo `maxPoolSize: 25`; cut `p50` ~4.6x, `200`s rose from 5 to 13).
+  - **Run 3 (`26.92s`, `37.15 req/s`):** `p50: 1935.41 ms` | `p95: 20550.22 ms` | `p99: 26056.94 ms` | statuses `{"500": 576, "502": 175, "503": 249}` (`ReadTimeout: 0`; post-load `/admin/status`: `"circuit_state": "OPEN"`, `failures: 53`, `30` traffic entries; cut extra DB round-trips & added upstream semaphore `50`, improving latency and `503` fail-fast, but `200`s dropped to 0).
+  - **Run 4 (`96.95s`, `10.31 req/s`):** `p50: 24092.56 ms` | `p95: 30118.43 ms` | `p99: 30173.48 ms` | statuses `{"200": 196, "500": 318, "502": 186, "ERR:ReadTimeout": 298, "503": 2}` (post-load `/admin/status`: `"circuit_state": "OPEN"`, `failures: 87`, `30` traffic entries; simplified atomic `$push` update restored `196` `200` responses and reduced `500`s by ~44.8% from 576 to 318, while queuing/DB contention increased `p50` to ~24.1s and `ReadTimeout`s to 298).
 
 ## Circuit Breaker & Recovery (`gateway/circuit_breaker.py` & `gateway/main.py`)
 - Integrated sliding-window failure-rate evaluation with a minimum request threshold before opening the circuit.
 - Integrated `HALF_OPEN` probe recovery (`CLOSED` on success) and exponential cooldown backoff (`OPEN` with doubled cooldown up to cap) on failed probes, wired into `/admin/status` via `cb.get_state(service)`.
 - Configured bounded `httpx.AsyncClient` connection pooling (`max_connections=200`, `max_keepalive_connections=50`), upstream concurrency semaphore (`50`), and gateway rate limiting (`429`) / circuit fail-fast (`503`) guards.
 
-## Bottlenecks & Scaling Notes
+## Bottlenecks, Trade-Offs & Next Steps
 - At 25 concurrency, single-instance Render runs cleanly (`~10.7-10.8 req/s`, `~2.1s` median latency, `200`/`409` responses).
-- Across 1,000-user / 200-concurrency runs, simplifying the atomic seat-hold MongoDB update restored real `200` seat-hold completions (`196`) and cut `500` errors (`576 -> 318`), while `ReadTimeout` (`298`), `502` (`186`), `500` (`318`), and `~24.1s` `p50` highlight single-instance Render + DB contention under heavy bursts—requiring horizontal scaling and queued/sharded seat locking for high-load scores near 9+.
+- Across Runs 1–4 at 1,000 users / 200 concurrency, each change shifted a different metric (`p50` drop in Run 2, zero read timeouts & `249` `503` fail-fasts in Run 3, `196` `200` holds and ~44.8% fewer `500`s in Run 4), showing clear trade-offs between booking completion, tail latency, and timeouts on a single Render instance.
+- **Next engineering priorities:** (1) investigate MongoDB write contention, indexes, and atomic update latency, (2) enforce tighter queue/backpressure limits instead of allowing long waits (`298` timeouts / `~24s` `p50`), and (3) test horizontal scaling across multiple instances with shared seat-lock consistency.
