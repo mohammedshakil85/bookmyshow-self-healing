@@ -254,7 +254,6 @@ app.post("/api/seats/hold", async (req, res) => {
         },
       },
       {
-        $pull: { lockedSeats: { expiresAt: { $lte: now } } },
         $push: { lockedSeats: { $each: lockEntries } },
       },
       { new: true }
@@ -266,7 +265,7 @@ app.post("/api/seats/hold", async (req, res) => {
         code: "SEAT_CONFLICT",
         message: `Seat ${seats.join(", ")} is already locked or booked by another user! Payment was NOT initiated.`,
       };
-      await saveIdempotentResponse(idemKey, "seats_hold", 409, conflictBody);
+      saveIdempotentResponse(idemKey, "seats_hold", 409, conflictBody).catch(() => {});
       return res.status(409).json(conflictBody);
     }
 
