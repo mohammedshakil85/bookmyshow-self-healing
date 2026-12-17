@@ -49,7 +49,10 @@ async def auto_heal_watchdog(app: FastAPI):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    app.state.client = httpx.AsyncClient(timeout=3.0)
+    app.state.client = httpx.AsyncClient(
+        timeout=3.0,
+        limits=httpx.Limits(max_connections=200, max_keepalive_connections=50),
+    )
     app.state.redis = fakeredis.FakeRedis(decode_responses=True)
     app.state.limiter = RateLimiter(app.state.redis)
     app.state.cb = CircuitBreaker(app.state.redis, failure_threshold=3, recovery_timeout=5)

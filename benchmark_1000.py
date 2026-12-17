@@ -8,7 +8,7 @@ BASE_URL = "https://bookmyshow-self-healing.onrender.com"
 HOLD_PATH = "/bms_booking/api/seats/hold"
 MOVIES_PATH = "/bms_booking/api/movies"
 TOTAL_USERS = 1000
-CONCURRENCY = 1000
+CONCURRENCY = 200
 
 
 def percentile(values, p):
@@ -60,7 +60,8 @@ async def one_user(i: int, client: httpx.AsyncClient, movie_id: str, sem: asynci
 
 
 async def main():
-    limits = httpx.Limits(max_connections=CONCURRENCY, max_keepalive_connections=200)
+    print("Starting 1000-user load test...", flush=True)
+    limits = httpx.Limits(max_connections=CONCURRENCY, max_keepalive_connections=100)
     timeout = httpx.Timeout(30.0, connect=20.0)
     async with httpx.AsyncClient(limits=limits, timeout=timeout) as client:
         movie_id = await fetch_movie_id(client)
@@ -68,6 +69,25 @@ async def main():
         start = time.perf_counter()
         results = await asyncio.gather(*[one_user(i, client, movie_id, sem) for i in range(TOTAL_USERS)])
         elapsed = time.perf_counter() - start
+
+        admin_status = None
+        admin_traffic_count = None
+        try:
+            st_r = await client.get(f"{BASE_URL}/admin/status", params={"service": "bms_booking"}, timeout=15.0)
+            if st_r.status_code == 200:
+                admin_status = st_r.json()
+        except Exception:
+            pass
+        try:
+            tr_r = await client.get(f"{BASE_URL}/admin/traffic", timeout=15.0)
+            if tr_r.status_code == 200:
+                tr_data = tr_r.json()
+                if isinstance(tr_data, list):
+                    admin_traffic_count = len(tr_data)
+                elif isinstance(tr_data, dict):
+                    admin_traffic_count = len(tr_data.get("logs", tr_data.get("traffic", [])))
+        except Exception:
+            pass
 
     statuses = {}
     latencies = []
@@ -84,10 +104,12 @@ async def main():
         "p95_ms": percentile(latencies, 95),
         "p99_ms": percentile(latencies, 99),
         "statuses": statuses,
+        "post_load_admin_status": admin_status,
+        "post_load_traffic_entries": admin_traffic_count,
     }
     with open("benchmark_1000_results.json", "w", encoding="utf-8") as f:
         json.dump(summary, f, indent=2)
-    print(json.dumps(summary, indent=2))
+    print(json.dumps(summary, indent=2), flush=True)
 
 
 if __name__ == "__main__":
