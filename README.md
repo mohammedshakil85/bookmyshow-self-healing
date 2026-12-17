@@ -17,6 +17,7 @@
   - **Run 1 (1,000 users, `35.95s`):** `27.82 req/s` | `p50: 10741.54 ms` | `p95: 30819.86 ms` | `p99: 33347.02 ms` | statuses `{"200": 5, "409": 7, "500": 723, "502": 164, "ERR:ReadTimeout": 101}`
   - **Run 2 (1,000 users, 200 concurrency, `44.58s`):** `22.43 req/s` | `p50: 2335.47 ms` | `p95: 30148.95 ms` | `p99: 30349.69 ms` | statuses `{"500": 623, "200": 13, "ERR:ReadTimeout": 99, "502": 264, "503": 1}`
   - **Run 3 (1,000 users, 200 concurrency, `26.92s`):** `37.15 req/s` | `p50: 1935.41 ms` | `p95: 20550.22 ms` | `p99: 26056.94 ms` | statuses `{"500": 576, "502": 175, "503": 249}` (`0` read timeouts; post-load `/admin/status`: `"circuit_state": "OPEN"`, `failures: 53`, `30` traffic entries).
+  - **Run 4 (1,000 users, 200 concurrency, `96.95s`):** `10.31 req/s` | `p50: 24092.56 ms` | `p95: 30118.43 ms` | `p99: 30173.48 ms` | statuses `{"200": 196, "500": 318, "502": 186, "ERR:ReadTimeout": 298, "503": 2}` (`196` successful seat holds; post-load `/admin/status`: `"circuit_state": "OPEN"`, `failures: 87`, `30` traffic entries).
 
 ## Circuit Breaker & Recovery (`gateway/circuit_breaker.py` & `gateway/main.py`)
 - Integrated sliding-window failure-rate evaluation with a minimum request threshold before opening the circuit.
@@ -25,4 +26,4 @@
 
 ## Bottlenecks & Scaling Notes
 - At 25 concurrency, single-instance Render runs cleanly (`~10.7-10.8 req/s`, `~2.1s` median latency, `200`/`409` responses).
-- Across 1,000-user / 200-concurrency runs, adding connection pooling, MongoDB pool tuning, and bounded queueing cut `p50` (`10.74s -> 1.94s`), cut `p95`/`p99` (`30.1s/30.3s -> 20.55s/26.06s`), eliminated read timeouts, and activated `503` circuit fail-fast (`OPEN`), while `500`/`502` responses under heavy bursts show single-instance compute/DB limits that require horizontal scaling and DB write optimization for higher success rates.
+- Across 1,000-user / 200-concurrency runs, simplifying the atomic seat-hold MongoDB update restored real `200` seat-hold completions (`196`) and cut `500` errors (`576 -> 318`), while `ReadTimeout` (`298`), `502` (`186`), `500` (`318`), and `~24.1s` `p50` highlight single-instance Render + DB contention under heavy bursts—requiring horizontal scaling and queued/sharded seat locking for high-load scores near 9+.
