@@ -238,9 +238,6 @@ app.post("/api/seats/hold", async (req, res) => {
 
     const now = new Date();
     const expiresAt = new Date(now.getTime() + LOCK_TTL_MS);
-
-    await purgeExpiredLocks(movieId, now);
-
     const lockEntries = seats.map((seat) => ({ seat, lockedBy: locker, expiresAt }));
 
     const movie = await Movie.findOneAndUpdate(
@@ -257,6 +254,7 @@ app.post("/api/seats/hold", async (req, res) => {
         },
       },
       {
+        $pull: { lockedSeats: { expiresAt: { $lte: now } } },
         $push: { lockedSeats: { $each: lockEntries } },
       },
       { new: true }
@@ -272,13 +270,8 @@ app.post("/api/seats/hold", async (req, res) => {
       return res.status(409).json(conflictBody);
     }
 
-    const activeLocks = (movie.lockedSeats || [])
-      .filter((l) => new Date(l.expiresAt) > now)
-      .map((l) => l.seat);
-    await Movie.updateOne({ _id: movieId }, { $set: { lockedSeatIds: activeLocks } });
-
     const okBody = { held: true, lockedBy: locker, seats, expiresAt };
-    await saveIdempotentResponse(idemKey, "seats_hold", 200, okBody);
+    saveIdempotentResponse(idemKey, "seats_hold", 200, okBody).catch(() => {});
     return res.json(okBody);
   } catch (err) {
     console.error("[Booking Service] Seat lock error:", err?.message || err);

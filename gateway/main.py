@@ -58,6 +58,7 @@ async def lifespan(app: FastAPI):
     app.state.cb = CircuitBreaker(app.state.redis, failure_threshold=3, recovery_timeout=5)
     app.state.rca_task = asyncio.create_task(listen_incident_stream(app.state.redis))
     app.state.heal_task = asyncio.create_task(auto_heal_watchdog(app))
+    app.state.upstream_sem = asyncio.Semaphore(50)
     yield
     app.state.rca_task.cancel()
     app.state.heal_task.cancel()
@@ -157,13 +158,15 @@ async def proxy(service: str, path: str, request: Request):
     headers["X-Request-ID"] = trace_id
 
     try:
-        resp = await app.state.client.request(
-            method=request.method,
-            url=f"{ROUTES[service]}/{path}",
-            headers=headers,
-            params=request.query_params,
-            content=await request.body(),
-        )
+        body_bytes = await request.body()
+        async with app.state.upstream_sem:
+            resp = await app.state.client.request(
+                method=request.method,
+                url=f"{ROUTES[service]}/{path}",
+                headers=headers,
+                params=request.query_params,
+                content=body_bytes,
+            )
     except httpx.RequestError as exc:
         lat = round((time.perf_counter() - start) * 1000, 2)
         await app.state.cb.record_failure(service, trace_id, str(exc))
