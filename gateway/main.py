@@ -6,7 +6,9 @@ from datetime import datetime, timezone
 from contextlib import asynccontextmanager
 from pathlib import Path
 import httpx
+import os
 import fakeredis.aioredis as fakeredis
+import redis.asyncio as aioredis
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -53,7 +55,11 @@ async def lifespan(app: FastAPI):
         timeout=httpx.Timeout(6.0, connect=3.0),
         limits=httpx.Limits(max_connections=200, max_keepalive_connections=50),
     )
-    app.state.redis = fakeredis.FakeRedis(decode_responses=True)
+    redis_url = os.getenv("REDIS_URL", "").strip()
+    if redis_url:
+        app.state.redis = aioredis.from_url(redis_url, decode_responses=True)
+    else:
+        app.state.redis = fakeredis.FakeRedis(decode_responses=True)
     app.state.limiter = RateLimiter(app.state.redis)
     app.state.cb = CircuitBreaker(app.state.redis, failure_threshold=3, recovery_timeout=5)
     app.state.rca_task = asyncio.create_task(listen_incident_stream(app.state.redis))

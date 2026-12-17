@@ -106,3 +106,33 @@ def test_half_open_recovery_and_backoff_assertions():
     cb.record(False)
     assert cb.state == "CLOSED"
     assert cb.current_cooldown == 1
+
+
+def test_concurrent_rival_seat_holds_single_winner():
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    with httpx.Client(timeout=10.0) as setup_client:
+        movie_id = _get_movie_id(setup_client)
+
+    seat = f"M{uuid.uuid4().hex[:3].upper()}"
+
+    def hold_attempt(idx: int):
+        key = f"idem-race-{seat}-{idx}-{uuid.uuid4().hex[:6]}"
+        payload = {
+            "movieId": movie_id,
+            "seats": [seat],
+            "userId": f"racer_{idx}",
+            "userName": f"Racer{idx}",
+            "idempotencyKey": key,
+        }
+        with httpx.Client(timeout=10.0) as worker_client:
+            return worker_client.post(f"{BASE_URL}{HOLD_PATH}", json=payload, headers={"Idempotency-Key": key})
+
+    responses = []
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        futures = [pool.submit(hold_attempt, i) for i in range(5)]
+        for fut in as_completed(futures, timeout=25):
+            responses.append(fut.result())
+
+    success_count = sum(1 for r in responses if r.status_code in (200, 201))
+    assert success_count <= 1, f"Expected at most 1 seat hold win, got {success_count}"
