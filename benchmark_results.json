@@ -1,0 +1,34 @@
+[
+  {
+    "trial": 1,
+    "requests": 200,
+    "concurrency": 25,
+    "duration_sec": 18.66,
+    "rps": 10.72,
+    "p50_ms": 2103.88,
+    "p95_ms": 3007.99,
+    "p99_ms": 3259.76,
+    "statuses": {
+      "200": 103,
+      "409": 97
+    },
+    "booking_circuit": "CLOSED",
+    "payment_circuit": "CLOSED"
+  },
+  {
+    "trial": 2,
+    "requests": 200,
+    "concurrency": 25,
+    "duration_sec": 18.48,
+    "rps": 10.82,
+    "p50_ms": 2158.86,
+    "p95_ms": 2713.83,
+    "p99_ms": 2785.46,
+    "statuses": {
+      "200": 103,
+      "409": 97
+    },
+    "booking_circuit": "CLOSED",
+    "payment_circuit": "CLOSED"
+  }
+]
