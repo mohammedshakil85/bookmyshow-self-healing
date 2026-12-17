@@ -50,7 +50,7 @@ async def auto_heal_watchdog(app: FastAPI):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.client = httpx.AsyncClient(
-        timeout=3.0,
+        timeout=httpx.Timeout(6.0, connect=3.0),
         limits=httpx.Limits(max_connections=200, max_keepalive_connections=50),
     )
     app.state.redis = fakeredis.FakeRedis(decode_responses=True)
@@ -159,7 +159,17 @@ async def proxy(service: str, path: str, request: Request):
 
     try:
         body_bytes = await request.body()
-        async with app.state.upstream_sem:
+        try:
+            await asyncio.wait_for(app.state.upstream_sem.acquire(), timeout=1.5)
+        except asyncio.TimeoutError:
+            lat = round((time.perf_counter() - start) * 1000, 2)
+            await push_traffic_log(app.state.redis, service, request.method, path, 503, lat, "Upstream queue full - load shed")
+            return Response(
+                f'{{"error":"Upstream queue saturated - load shed","trace_id":"{trace_id}"}}',
+                status_code=503,
+                media_type="application/json",
+            )
+        try:
             resp = await app.state.client.request(
                 method=request.method,
                 url=f"{ROUTES[service]}/{path}",
@@ -167,6 +177,8 @@ async def proxy(service: str, path: str, request: Request):
                 params=request.query_params,
                 content=body_bytes,
             )
+        finally:
+            app.state.upstream_sem.release()
     except httpx.RequestError as exc:
         lat = round((time.perf_counter() - start) * 1000, 2)
         await app.state.cb.record_failure(service, trace_id, str(exc))
