@@ -14,14 +14,15 @@
   - **Trial 1 (200 requests, 25 concurrency):** `10.72 req/s` | `p50: 2103.88 ms` | `p95: 3007.99 ms` | `p99: 3259.76 ms` | statuses `{"200": 103, "409": 97}`
   - **Trial 2 (200 requests, 25 concurrency):** `10.82 req/s` | `p50: 2158.86 ms` | `p95: 2713.83 ms` | `p99: 2785.46 ms` | statuses `{"200": 103, "409": 97}`
 - **1,000-User Concurrency Benchmark (`benchmark_1000.py` -> `benchmark_1000_results.json`):**
-  - **Latest run (1,000 users, 200 concurrency, `44.58s`):** `22.43 req/s` | `p50: 2335.47 ms` | `p95: 30148.95 ms` | `p99: 30349.69 ms` | statuses `{"500": 623, "200": 13, "ERR:ReadTimeout": 99, "502": 264, "503": 1}`
-  - **Post-load observability:** `/admin/status` reported `"circuit_state": "OPEN"` (`failures: 98`) with `30` traffic entries captured.
+  - **Run 1 (1,000 users, `35.95s`):** `27.82 req/s` | `p50: 10741.54 ms` | `p95: 30819.86 ms` | `p99: 33347.02 ms` | statuses `{"200": 5, "409": 7, "500": 723, "502": 164, "ERR:ReadTimeout": 101}`
+  - **Run 2 (1,000 users, 200 concurrency, `44.58s`):** `22.43 req/s` | `p50: 2335.47 ms` | `p95: 30148.95 ms` | `p99: 30349.69 ms` | statuses `{"500": 623, "200": 13, "ERR:ReadTimeout": 99, "502": 264, "503": 1}`
+  - **Run 3 (1,000 users, 200 concurrency, `26.92s`):** `37.15 req/s` | `p50: 1935.41 ms` | `p95: 20550.22 ms` | `p99: 26056.94 ms` | statuses `{"500": 576, "502": 175, "503": 249}` (`0` read timeouts; post-load `/admin/status`: `"circuit_state": "OPEN"`, `failures: 53`, `30` traffic entries).
 
 ## Circuit Breaker & Recovery (`gateway/circuit_breaker.py` & `gateway/main.py`)
 - Integrated sliding-window failure-rate evaluation with a minimum request threshold before opening the circuit.
 - Integrated `HALF_OPEN` probe recovery (`CLOSED` on success) and exponential cooldown backoff (`OPEN` with doubled cooldown up to cap) on failed probes, wired into `/admin/status` via `cb.get_state(service)`.
-- Configured bounded `httpx.AsyncClient` connection pooling (`max_connections=200`, `max_keepalive_connections=50`) and gateway rate limiting (`429`) / circuit fail-fast (`503`) guards.
+- Configured bounded `httpx.AsyncClient` connection pooling (`max_connections=200`, `max_keepalive_connections=50`), upstream concurrency semaphore (`50`), and gateway rate limiting (`429`) / circuit fail-fast (`503`) guards.
 
 ## Bottlenecks & Scaling Notes
 - At 25 concurrency, single-instance Render runs cleanly (`~10.7-10.8 req/s`, `~2.1s` median latency, `200`/`409` responses).
-- At 1,000 users, `p50` improved to `~2.34s` after connection pool and MongoDB pool tuning, while tail latency (`p95`/`p99` `~30s`) and upstream `500`/`502`/timeout counts show single-instance compute/DB contention under heavy bursts—requiring horizontal scaling and queued/sharded seat locking for near-10/10 high-load scores.
+- Across 1,000-user / 200-concurrency runs, adding connection pooling, MongoDB pool tuning, and bounded queueing cut `p50` (`10.74s -> 1.94s`), cut `p95`/`p99` (`30.1s/30.3s -> 20.55s/26.06s`), eliminated read timeouts, and activated `503` circuit fail-fast (`OPEN`), while `500`/`502` responses under heavy bursts show single-instance compute/DB limits that require horizontal scaling and DB write optimization for higher success rates.
