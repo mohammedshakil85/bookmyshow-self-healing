@@ -95,7 +95,7 @@ async def serve_dashboard():
 @app.get("/admin/status")
 async def gateway_status(service: str = "threadwear"):
     target = service if service in ROUTES else "threadwear"
-    state = await app.state.redis.get(f"cb:{target}:state") or "CLOSED"
+    state = await app.state.cb.get_state(target)
     failures = await app.state.redis.get(f"cb:{target}:failures") or "0"
     ttl = await app.state.redis.ttl(f"cb:{target}:state")
     return {

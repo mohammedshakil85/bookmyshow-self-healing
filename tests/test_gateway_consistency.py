@@ -1,5 +1,7 @@
-﻿import uuid
+﻿import time
+import uuid
 import httpx
+from circuit_breaker import SlidingWindowCircuitBreaker
 
 BASE_URL = "https://bookmyshow-self-healing.onrender.com"
 HOLD_PATH = "/bms_booking/api/seats/hold"
@@ -75,3 +77,32 @@ def test_admin_status_traffic_and_incidents():
 
         r_inc = client.get(f"{BASE_URL}/admin/incidents")
         assert r_inc.status_code in (200, 401, 403), f"Unexpected /admin/incidents: {r_inc.status_code}"
+
+
+def test_half_open_recovery_and_backoff_assertions():
+    cb = SlidingWindowCircuitBreaker(
+        window_seconds=30,
+        min_requests=4,
+        failure_rate_threshold=0.5,
+        base_cooldown=1,
+        max_cooldown=8,
+    )
+    for _ in range(4):
+        assert cb.allow_request() is True
+        cb.record(True)
+    assert cb.state == "OPEN"
+    assert cb.allow_request() is False
+
+    time.sleep(1.1)
+    assert cb.allow_request() is True
+    assert cb.state == "HALF_OPEN"
+    cb.record(True)
+    assert cb.state == "OPEN"
+    assert cb.current_cooldown == 2
+
+    time.sleep(2.1)
+    assert cb.allow_request() is True
+    assert cb.state == "HALF_OPEN"
+    cb.record(False)
+    assert cb.state == "CLOSED"
+    assert cb.current_cooldown == 1
