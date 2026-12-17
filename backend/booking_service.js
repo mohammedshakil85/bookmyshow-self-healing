@@ -244,6 +244,11 @@ app.post("/api/seats/hold", async (req, res) => {
     const expiresAt = new Date(now.getTime() + LOCK_TTL_MS);
     const lockEntries = seats.map((seat) => ({ seat, lockedBy: locker, expiresAt }));
 
+    await Movie.updateOne(
+      { _id: movieId },
+      { $pull: { lockedSeats: { seat: { $in: seats }, expiresAt: { $lte: now } } } }
+    );
+
     const movie = await Movie.findOneAndUpdate(
       {
         _id: movieId,
@@ -264,17 +269,21 @@ app.post("/api/seats/hold", async (req, res) => {
     );
 
     if (!movie) {
+      const exists = await Movie.exists({ _id: movieId });
+      if (!exists) {
+        return res.status(404).json({ message: "Movie not found" });
+      }
       const conflictBody = {
         held: false,
         code: "SEAT_CONFLICT",
         message: `Seat ${seats.join(", ")} is already locked or booked by another user! Payment was NOT initiated.`,
       };
-      saveIdempotentResponse(idemKey, "seats_hold", 409, conflictBody).catch(() => {});
+      await saveIdempotentResponse(idemKey, "seats_hold", 409, conflictBody);
       return res.status(409).json(conflictBody);
     }
 
     const okBody = { held: true, lockedBy: locker, seats, expiresAt };
-    saveIdempotentResponse(idemKey, "seats_hold", 200, okBody).catch(() => {});
+    await saveIdempotentResponse(idemKey, "seats_hold", 200, okBody);
     return res.json(okBody);
   } catch (err) {
     console.error("[Booking Service] Seat lock error:", err?.message || err);

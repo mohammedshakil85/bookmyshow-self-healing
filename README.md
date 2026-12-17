@@ -27,6 +27,10 @@
 - Integrated `HALF_OPEN` probe recovery (`CLOSED` on success) and exponential cooldown backoff (`OPEN` with doubled cooldown up to cap) on failed probes, wired into `/admin/status` via `cb.get_state(service)`.
 - Configured bounded `httpx.AsyncClient` connection pooling (`max_connections=200`, `max_keepalive_connections=50`), upstream concurrency semaphore (`50`) with a `1.5s` queue wait timeout and fast `503` load shedding, `6s` upstream timeout, and gateway rate limiting (`429`) / circuit fail-fast (`503`) guards.
 
+## Multi-Instance & Shared Consistency
+- **Gateway Shared State (`REDIS_URL`):** `gateway/main.py` reads `REDIS_URL` (`redis.asyncio.from_url`) when set so multiple gateway instances share rate-limit counters, circuit breaker state (`cb:{svc}:state`, `cb:{svc}:failures`), and traffic logs, while falling back to `FakeRedis` per process when `REDIS_URL` is unset (verified with `8001` vs `8002` isolation check).
+- **Atomic Seat Locks & Idempotency (`backend/booking_service.js`):** `POST /api/seats/hold` prunes expired locks (`expiresAt <= now`) for target seats, performs an atomic `Movie.findOneAndUpdate` guard against `bookedSeats` and active `lockedSeats` (`expiresAt > now`), distinguishes missing movies (`404`) from `SEAT_CONFLICT` (`409`), and awaits `IdempotencyRecord` persistence before responding.
+
 ## Bottlenecks, Trade-Offs & Next Steps
 - At 25 concurrency, single-instance Render runs cleanly (`~10.7-10.8 req/s`, `~2.1s` median latency, `200`/`409` responses).
 - Across Runs 1–5 at 1,000 users / 200 concurrency, Run 5 balances booking completions (`96` x `200`), faster `p50` (`~5.44s`), fast `503` load shedding (`273`), and far fewer timeouts (`21` vs `298` in Run 4), while `500`/`502` counts and `p95`/`p99` tail latency still reflect single-instance Render + MongoDB contention.
