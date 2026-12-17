@@ -1,0 +1,16 @@
+{
+  "total_users": 1000,
+  "concurrency": 1000,
+  "elapsed_sec": 35.95,
+  "throughput_rps": 27.82,
+  "p50_ms": 10741.54,
+  "p95_ms": 30819.86,
+  "p99_ms": 33347.02,
+  "statuses": {
+    "409": 7,
+    "500": 723,
+    "200": 5,
+    "ERR:ReadTimeout": 101,
+    "502": 164
+  }
+}
