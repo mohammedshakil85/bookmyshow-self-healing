@@ -1,26 +1,22 @@
-# InstantBook Show — Self-Healing Microservices Platform
+﻿# Self-Healing Gateway & Booking Consistency
 
-A full-stack ticket booking and self-healing microservices system built with **FastAPI**, **Node.js (Express)**, and **MongoDB Atlas**, featuring real-time circuit breaking, root-cause analysis (RCA), traffic telemetry, and automatic recovery.
+## Architecture & Endpoints
+- **Live Base URL:** `https://bookmyshow-self-healing.onrender.com`
+- **Gateway Proxy Routes:** `/{service}/{path}` (such as `bms_booking` and `bms_payment`)
+- **Admin & Observability Routes:** `/dashboard`, `/admin/status`, `/admin/traffic`, `/admin/incidents`, `/openapi.json`
 
-## Live Links & Demo Video
-- **Self-Healing Telemetry Dashboard:** [Open Self-Healing Dashboard](https://bookmyshow-self-healing.onrender.com/dashboard)
-- **Live Website (Frontend App):** [Open InstantBook Show](https://bookmyshow-self-healing.vercel.app)
-- **Walkthrough Video:** [Watch Complete Demo Video](https://drive.google.com/file/d/14rZlUt_Vt-bIG4uyQ2eHhpQf6eC_i0Fk/view?usp=sharing)
+## Verified Test & Benchmark Results
+- **Consistency Suite (`tests/test_gateway_consistency.py`):**
+  - Verifies `200` seat holds on `/bms_booking/api/seats/hold`, idempotent retries with matching `expiresAt` and `lockedBy`, and `409` (`SEAT_CONFLICT`) on rival seat contention.
+  - Checks `/admin/status`, `/admin/traffic`, and `/admin/incidents` availability.
+- **Load Benchmark (`benchmark_stage3.py` -> `benchmark_results.json`):**
+  - **Trial 1 (200 requests, 25 concurrency):** `10.72 req/s` | `p50: 2103.88 ms` | `p95: 3007.99 ms` | `p99: 3259.76 ms` | statuses `{"200": 103, "409": 97}`
+  - **Trial 2 (200 requests, 25 concurrency):** `10.82 req/s` | `p50: 2158.86 ms` | `p95: 2713.83 ms` | `p99: 2785.46 ms` | statuses `{"200": 103, "409": 97}`
 
-## Architecture Overview
-- **API Gateway (`gateway/main.py` — Port `10000`):** Proxies incoming requests (`/{service}/{path:path}`), tracks circuit breaker states (`CLOSED`, `OPEN`, `HALF_OPEN`), logs traffic traces (`/admin/traffic`), records incidents (`/admin/incidents`), and serves the live `/dashboard`.
-- **Booking Service (`backend/booking_service.js` — Port `5001`):** Handles movies/events listings (`/api/movies`), seat locking/release (`/api/seats/hold`, `/api/seats/release`), and booking confirmation/history (`/api/bookings/confirm`, `/api/bookings`) backed by MongoDB Atlas (`movies`, `bookings`, `idempotencyrecords`).
-- **Payment Service (`backend/payment_service.js` — Port `5002`):** Handles payment processing (`/api/pay`, Razorpay order/verify/webhook routes) and supports chaos fault injection (`/api/chaos/:state`) with automatic recovery.
+## Circuit Breaker Refinement (`circuit_breaker.py`)
+- Adds a sliding-window failure-rate check guarded by a minimum request count before opening the circuit.
+- Models `HALF_OPEN` probe recovery (`CLOSED` on success) and exponential cooldown backoff (`OPEN` with increasing cooldown) when a probe fails.
 
-## Self-Healing & Circuit Breaker Flow
-1. **Fault Injection:** Trigger simulated upstream failures via `POST /bms_payment/api/chaos/true` (`500 Internal Server Error`).
-2. **Circuit Breaker Trip (`OPEN`):** After repeated failures, the gateway opens the circuit and fails fast with `503 Server Unavailable` while keeping unaffected services (such as `bms_booking`) healthy.
-3. **Incident & Root-Cause Logging:** Captures `trace_id`, `raw_error`, `root_cause`, `suspected_file`, `severity`, and `suggested_fix` under `/admin/incidents`.
-4. **Auto-Recovery (`CLOSED`):** Once the upstream recovers, health/traffic probes transition the circuit back to `CLOSED` (`200 OK`).
-
-## Key Endpoints
-- `GET /dashboard` — Live telemetry and circuit breaker console
-- `GET /admin/status?service=bms_payment` — Service circuit state and failure count
-- `GET /admin/traffic` — Recent gateway traffic logs and latency metrics
-- `GET /admin/incidents` — Recorded failure incidents and RCA details
-- `POST /bms_payment/api/chaos/:state` — Toggle simulated outage (`true` / `false`)
+## Known Constraints & Next Steps
+- Single-instance Render hosting yields roughly `~10.7-10.8 req/s` with `~2.1s` median latency at 25 concurrent hold requests.
+- Integrate `SlidingWindowCircuitBreaker` into the gateway service layer and add automated assertions for `OPEN -> HALF_OPEN -> CLOSED` recovery.
