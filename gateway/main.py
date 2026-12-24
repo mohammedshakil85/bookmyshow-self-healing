@@ -106,6 +106,10 @@ async def lifespan(app: FastAPI):
     await app.state.redis.aclose()
 
 
+
+if os.getenv("ENV", "").lower() == "production" and not os.getenv("ADMIN_API_KEY", "").strip():
+    raise RuntimeError("ADMIN_API_KEY must be set when ENV=production")
+
 app = FastAPI(lifespan=lifespan)
 
 _allowed_origins_env = os.getenv("ALLOWED_ORIGINS", "").strip()
