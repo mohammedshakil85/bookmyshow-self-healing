@@ -1,3 +1,5 @@
+from fastapi import Header, HTTPException
+import hmac
 ﻿import asyncio
 import json
 import os
@@ -137,6 +139,13 @@ async def push_traffic_log(redis_client, service: str, method: str, path: str, s
 async def serve_dashboard():
     return FileResponse(DASHBOARD_FILE)
 
+
+def _require_admin_key(x_admin_key: str | None = Header(default=None, alias="X-Admin-Key")):
+    expected = os.getenv("ADMIN_API_KEY", "").strip()
+    if not expected:
+        return
+    if not x_admin_key or not hmac.compare_digest(x_admin_key, expected):
+        raise HTTPException(status_code=401, detail="Unauthorized admin action")
 
 @app.post("/admin/reload", dependencies=[Depends(_require_admin_key)])
 async def reload_routes():
