@@ -1,9 +1,17 @@
-﻿# Self-Healing Gateway & Booking Consistency
+# Self-Healing Gateway & Booking Consistency
 
 ## Architecture & Endpoints
 - **Live Base URL:** `https://bookmyshow-self-healing.onrender.com`
 - **Gateway Proxy Routes:** `/{service}/{path}` (such as `bms_booking` and `bms_payment`)
-- **Admin & Observability Routes:** `/dashboard`, `/admin/status`, `/admin/traffic`, `/admin/incidents`, `/openapi.json`
+- **Health & Readiness Probes:** `/healthz` (liveness) and `/readyz` (readiness)
+- **Admin & Observability Routes:** `/dashboard`, `/admin/status`, `/admin/traffic`, `/admin/incidents`, `/admin/reload`, `/openapi.json`
+
+## Production Hardening & Observability
+- **Admin Auth & Fail-Fast Boot:** Constant-time `X-Admin-Key` verification on `/admin/reload` (`401`/`200`) with an `ENV=production` startup guard that fails fast if `ADMIN_API_KEY` is missing.
+- **Rate Limiting & Abuse Protection:** Per-IP / per-key Redis sorted-set throttling on `/admin/*` endpoints returning `429 Too Many Requests` with `Retry-After: 10`.
+- **Health Probes & Tracing:** Separate `/healthz` (liveness) and `/readyz` (readiness) endpoints, global `X-Request-ID` propagation, and structured JSON access logging.
+- **Graceful Shutdown:** Clean `lifespan` teardown canceling background RCA/watchdog tasks and closing HTTP/Redis connections on `SIGTERM`.
+- **CI Regression Gates (`98349fa`):** GitHub Actions `verify` workflow running `tests/test_cb_smoke.py` and `tests/test_admin_guards.py` (verifying `401`, `200`, `429`, and `Retry-After: 10` contracts), plus `.gitattributes` LF line-ending enforcement.
 
 ## Verified Test & Benchmark Results
 - **Consistency & Recovery Suite (`tests/test_gateway_consistency.py`):**
@@ -34,15 +42,16 @@
 ## Bottlenecks, Trade-Offs & Next Steps
 - **25 Concurrency:** At 25 concurrency, the single-instance Render deployment completed approximately 10.7–10.8 req/s with a median latency of ~2.1s. Each trial returned 103 HTTP 200 responses and 97 expected HTTP 409 seat conflicts.
 - Across Runs 1–7 at 1,000 requests / maximum concurrency 200, Run 5 balances booking completions (`96` x `200`), faster `p50` (`~5.44s`), fast `503` load shedding (`273`), and far fewer timeouts (`21` vs `298` in Run 4), while `500`/`502` counts and `p95`/`p99` tail latency still reflect single-instance Render + MongoDB contention.
-- **Next engineering priorities:** (1) investigate MongoDB write contention, indexes, and atomic update latency, and (2) test horizontal scaling across multiple instances with shared seat-lock consistency.
+- **Next engineering priorities:** (1) investigate MongoDB write contention, indexes, and atomic update latency, (2) optimize gateway raw scaling (atomic Redis Lua rate-limiting script + multi-worker Uvicorn/`uvloop`), and (3) test horizontal scaling across multiple instances with shared seat-lock consistency.
 - **Run 6–7 Variance:** Across Runs 1–7, metrics varied because requests shared single-instance compute, upstream connection pools, and MongoDB document-level write contention on the target show document. Run 6 repeated the Run 5 load profile with higher error and timeout counts. Run 7 showed improved p50/p95 latency and throughput compared with Run 6 after MongoDB indexes were added. However, repeated controlled runs are needed to isolate the impact of indexing and confirm whether the improvement is stable.
+
 ## Benchmark Summary & Current Limitations (Diagnostic Evidence)
 - **Workload & Scope:** The project was evaluated through repeatable load tests (a 1,000-request workload executed with a maximum concurrency of 200). Across **Runs 1–7**, results expose clear trade-offs between throughput, tail latency (`p95`/`p99`), HTTP `503` fast-fail load shedding, and upstream/server errors (`500`/`502` and read timeouts). `503` responses shed load to protect queue stability and are rejected requests, not successful throughput.
-- **Run 5, Run 6 & Run 7:** Run 5 (`46.85s`, `21.34 req/s`, `p50: 5442.91 ms`, `p95: 26473.77 ms`, `p99: 30187.42 ms`, `96` x `200`, `407` x `500`, `273` x `503`, `203` x `502`, `21` read timeouts) was the most balanced result among the runs tested so far, not a production-ready result. **Runs 6-7** varied across executions: Run 7 (`39.43s`, `25.36 req/s`, `p50: 3381.02 ms`, `p95: 25111.92 ms`, `p99: 30547.88 ms`, `20` x `200`, `533` x `500`, `179` x `503`, `239` x `502`, `29` read timeouts) showed better `p50`/`p95` and throughput than Run 6 (`53.81s`, `18.58 req/s`, `p50: 3598.81 ms`, `p95: 30112.29 ms`, `p99: 31055.52 ms`, `24` x `200`, `482` x `500`, `186` x `503`, `240` x `502`, `68` read timeouts), but only `20` HTTP `200` responses and `533` HTTP `500` responses ? so this is not a proven stable improvement.
+- **Run 5, Run 6 & Run 7:** Run 5 (`46.85s`, `21.34 req/s`, `p50: 5442.91 ms`, `p95: 26473.77 ms`, `p99: 30187.42 ms`, `96` x `200`, `407` x `500`, `273` x `503`, `203` x `502`, `21` read timeouts) was the most balanced result among the runs tested so far, not a production-ready result. **Runs 6–7** varied across executions: Run 7 (`39.43s`, `25.36 req/s`, `p50: 3381.02 ms`, `p95: 25111.92 ms`, `p99: 30547.88 ms`, `20` x `200`, `533` x `500`, `179` x `503`, `239` x `502`, `29` read timeouts) showed better `p50`/`p95` and throughput than Run 6 (`53.81s`, `18.58 req/s`, `p50: 3598.81 ms`, `p95: 30112.29 ms`, `p99: 31055.52 ms`, `24` x `200`, `482` x `500`, `186` x `503`, `240` x `502`, `68` read timeouts), but only `20` HTTP `200` responses and `533` HTTP `500` responses — so this is not a proven stable improvement.
 - **Provisional Index Impact & Inferred Bottlenecks:** Adding MongoDB indexes coincided with improved observed latency in Run 7, but claims remain provisional until repeated controlled runs confirm stability. Single-instance compute/connection limits and inferred MongoDB write contention/upstream pressure remain bottlenecks to investigate further; high-load reliability is not yet solved, and the current deployment is a working prototype rather than production-ready.
 - **Distributed State (`REDIS_URL` vs `FakeRedis`):** `gateway/main.py` supports a Redis-backed shared-state path when `REDIS_URL` is configured, while falling back to process-local `FakeRedis` for local development/testing when `REDIS_URL` is unset. The `8001` vs `8002` `FakeRedis` check confirms process-local isolation; end-to-end validation with two gateway instances connected to the same real Redis server, and explicit failure/health handling if `REDIS_URL` is configured but unreachable, remains a remaining verification step. Seat-hold atomicity, `409` seat-conflict handling, expiry cleanup, and idempotency claims reflect the automated `pytest` checks (`tests/test_gateway_consistency.py`).
-## Latest Validation & Reliability Updates
 
+## Latest Validation & Reliability Updates
 - **Seat Release Write Optimization (`a95a635`):** Removed the redundant second `Movie.updateOne` write in `POST /api/seats/release` in `backend/booking_service.js` and verified with `python -m pytest tests/test_gateway_consistency.py`.
 - **Gateway Timeout vs. Unreachable Status (`07a084e`):** Updated `gateway/main.py` to return HTTP `504` (`Upstream timeout`) on `httpx.TimeoutException` while keeping HTTP `502` (`Upstream unreachable`) for other `httpx.RequestError` failures.
 - **Controlled Benchmark Rerun (1,000 requests, 200 max concurrency):** A follow-up run on the single-instance deployment recorded `47.38s` (`21.10 req/s`), `p50: 5683.85 ms`, `p95: 23202.3 ms`, and `p99: 30386.97 ms` (`200: 17`, `500: 455`, `502: 199`, `503: 293`, `ERR:ReadTimeout: 36`), reinforcing run-to-run variance under heavy burst concurrency.
