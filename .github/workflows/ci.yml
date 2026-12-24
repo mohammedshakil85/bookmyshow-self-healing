@@ -40,5 +40,10 @@ jobs:
       - name: Compile Python modules
         run: python -m py_compile gateway/circuit_breaker.py gateway/main.py
 
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install "fakeredis[aioredis]" redis
+
       - name: Run circuit breaker smoke tests
         run: python tests/test_cb_smoke.py
