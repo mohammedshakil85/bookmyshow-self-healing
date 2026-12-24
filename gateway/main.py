@@ -1,3 +1,5 @@
+import hashlib
+from contextlib import suppress
 from fastapi import Header, HTTPException
 import hmac
 import asyncio
@@ -162,6 +164,25 @@ def _require_admin_key(x_admin_key: str | None = Header(default=None, alias="X-A
 
 
 
+
+async def _enforce_admin_rate_limit(request: Request):
+    limiter = getattr(request.app.state, "limiter", None)
+    if limiter is None:
+        return
+    admin_key = request.headers.get("X-Admin-Key", "").strip()
+    client_ip = request.client.host if request.client else "unknown"
+    bucket = f"admin:{hashlib.sha256(admin_key.encode()).hexdigest()[:12]}" if admin_key else f"admin:ip:{client_ip}"
+    try:
+        allowed = await limiter.is_allowed(bucket, limit=15, window_ms=10000)
+    except Exception:
+        allowed = True
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail="Admin rate limit exceeded",
+            headers={"Retry-After": "10"},
+        )
+
 @app.middleware("http")
 async def request_context_middleware(request: Request, call_next):
     import json, time, uuid
@@ -200,7 +221,7 @@ async def readyz():
         media_type="application/json",
     )
 
-@app.post("/admin/reload", dependencies=[Depends(_require_admin_key)])
+@app.post("/admin/reload", dependencies=[Depends(_require_admin_key), Depends(_enforce_admin_rate_limit)])
 async def reload_routes():
     global ROUTE_CONFIG, ROUTES, HEALTH_PATHS
     ROUTE_CONFIG = load_routes(ROUTES_FILE)
@@ -238,7 +259,7 @@ async def prometheus_metrics():
     return PlainTextResponse("\n".join(lines) + "\n", media_type="text/plain; version=0.0.4")
 
 
-@app.get("/admin/status")
+@app.get("/admin/status", dependencies=[Depends(_enforce_admin_rate_limit)])
 async def gateway_status(service: str = "threadwear"):
     target = service if service in ROUTES else "threadwear"
     state = await app.state.cb.get_state(target)
@@ -257,7 +278,7 @@ async def gateway_status(service: str = "threadwear"):
     }
 
 
-@app.get("/admin/traffic")
+@app.get("/admin/traffic", dependencies=[Depends(_enforce_admin_rate_limit)])
 async def get_traffic(service: str = ""):
     try:
         raw_items = await app.state.redis.lrange("traffic_logs", 0, 29)
@@ -269,7 +290,7 @@ async def get_traffic(service: str = ""):
     return {"logs": logs}
 
 
-@app.get("/admin/incidents")
+@app.get("/admin/incidents", dependencies=[Depends(_enforce_admin_rate_limit)])
 async def get_incidents():
     try:
         raw_items = await app.state.redis.lrange("incident_reports", 0, 19)
