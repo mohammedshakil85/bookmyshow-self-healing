@@ -108,11 +108,20 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 
+_allowed_origins_env = os.getenv("ALLOWED_ORIGINS", "").strip()
+ALLOWED_ORIGINS = [
+    o.strip() for o in _allowed_origins_env.split(",") if o.strip()
+] or [
+    "https://bookmyshow-self-healing.vercel.app",
+    "http://localhost:3000",
+    "http://localhost:5173",
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=ALLOWED_ORIGINS,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Admin-Key", "X-Request-ID"],
 )
 
 
@@ -146,6 +155,27 @@ def _require_admin_key(x_admin_key: str | None = Header(default=None, alias="X-A
         return
     if not x_admin_key or not hmac.compare_digest(x_admin_key, expected):
         raise HTTPException(status_code=401, detail="Unauthorized admin action")
+
+
+@app.get("/healthz")
+async def healthz():
+    return {"status": "ok"}
+
+
+@app.get("/readyz")
+async def readyz():
+    redis_ok = True
+    try:
+        if "redis_client" in globals() and redis_client is not None:
+            await redis_client.ping()
+    except Exception:
+        redis_ok = False
+    status_code = 200 if redis_ok else 503
+    return Response(
+        content='{"status":"ready"}' if redis_ok else '{"status":"degraded","redis":false}',
+        status_code=status_code,
+        media_type="application/json",
+    )
 
 @app.post("/admin/reload", dependencies=[Depends(_require_admin_key)])
 async def reload_routes():
