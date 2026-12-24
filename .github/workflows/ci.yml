@@ -1,4 +1,4 @@
-﻿name: Gateway CI
+name: Gateway CI
 
 on:
   push:
@@ -7,21 +7,36 @@ on:
     branches: [ main ]
 
 jobs:
-  test:
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install dependencies
+
+      - name: Check UTF-8 BOM and CRLF on scripts/source
         run: |
-          python -m pip install --upgrade pip
-          if [ -f requirements.txt ]; then
-            pip install -r requirements.txt
-          fi
-          pip install fastapi uvicorn httpx redis fakeredis
-      - name: Syntax check
+          python - <<'PY'
+          from pathlib import Path
+          targets = [Path("start.sh"), Path("gateway/main.py"), Path("gateway/circuit_breaker.py")]
+          failed = False
+          for p in targets:
+              if not p.exists():
+                  continue
+              raw = p.read_bytes()
+              if b"\xef\xbb\xbf" in raw:
+                  print(f"BOM found in {p}")
+                  failed = True
+              if p.suffix == ".sh" and b"\r\n" in raw:
+                  print(f"CRLF found in {p}")
+                  failed = True
+          raise SystemExit(1 if failed else 0)
+          PY
+
+      - name: Compile Python modules
         run: python -m py_compile gateway/circuit_breaker.py gateway/main.py
-      - name: Circuit breaker smoke test
+
+      - name: Run circuit breaker smoke tests
         run: python tests/test_cb_smoke.py
