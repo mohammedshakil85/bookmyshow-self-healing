@@ -59,7 +59,7 @@ class CircuitBreaker:
     local cur = redis.call('GET', KEYS[1]) or 'CLOSED'
     local target = ARGV[1]
     local ttl = tonumber(ARGV[2]) or 0
-    if cur == 'OPEN' and target == 'CLOSED' then
+    if cur == 'OPEN' and target == 'CLOSED' and ARGV[3] ~= '1' then
         return cur
     end
     redis.call('SET', KEYS[1], target)
@@ -77,13 +77,21 @@ class CircuitBreaker:
             mem["state"] = target_state
             return target_state
         try:
-            res = await self.redis.eval(self.LUA_TRANSITION_SCRIPT, 1, key, target_state, str(ttl_sec))
+            res = await self.redis.eval(self.LUA_TRANSITION_SCRIPT, 1, key, target_state, str(ttl_sec), '1' if target_state == 'CLOSED' else '0')
             self.redis_degraded = False
-            return res.decode("utf-8") if isinstance(res, bytes) else str(res)
+            out = res.decode("utf-8") if isinstance(res, bytes) else str(res)
+            if target_state == "CLOSED" and out != "CLOSED":
+                await self.redis.set(key, "CLOSED")
+                return "CLOSED"
+            return out
         except Exception:
             self.redis_degraded = True
             mem = self._mem_service(service)
             mem["state"] = target_state
+            try:
+                await self.redis.set(key, target_state)
+            except Exception:
+                pass
             return target_state
 
     async def _set(self, key: str, value: str) -> bool:
@@ -156,11 +164,11 @@ class CircuitBreaker:
             opened_at = float(opened_raw or mem["opened_at"] or 0.0)
             cooldown = await self._get_cooldown(service)
             if (time.time() - opened_at) >= cooldown:
-                mem["state"] = "HALF_OPEN"
                 mem["half_open_probes"] = 0
-                await self._set(f"cb:{service}:state", "HALF_OPEN")
                 await self._delete(f"cb:{service}:half_open_probes")
-                return "HALF_OPEN"
+                state = await self.atomic_transition(service, "HALF_OPEN")
+                mem["state"] = state
+                return state
             mem["state"] = "OPEN"
             return "OPEN"
 
@@ -194,7 +202,7 @@ class CircuitBreaker:
     async def record_success(self, service: str):
         mem_check = self._mem_service(service)
         raw_check = await self._get(f"cb:{service}:state")
-        state = raw_check or mem_check["state"]
+        state = "HALF_OPEN" if mem_check.get("state") == "HALF_OPEN" else (raw_check or mem_check["state"])
         mem = self._mem_service(service)
         if state == "HALF_OPEN":
             streak = int(mem.get("half_open_successes", 0)) + 1
@@ -214,7 +222,11 @@ class CircuitBreaker:
             mem["state"] = "CLOSED"
             for suffix in ("failures", "opened_at", "half_open_probes", "cooldown", "window"):
                 await self._delete(f"cb:{service}:{suffix}")
-            await self._set(f"cb:{service}:state", "CLOSED")
+            state = await self.atomic_transition(service, "CLOSED")
+            if state != "CLOSED":
+                await self._set(f"cb:{service}:state", "CLOSED")
+                state = "CLOSED"
+            mem["state"] = state
 
     async def record_failure(self, service: str, trace_id: str, error_detail: str):
         now = time.time()
