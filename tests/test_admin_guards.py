@@ -21,9 +21,11 @@ def main():
         r_auth = client.post("/admin/reload", headers={"X-Admin-Key": "test-secret-key"})
         assert r_auth.status_code == 200, f"expected 200, got {r_auth.status_code}"
 
-        # 4. /admin/status enforces 15 req / 10s rate limit -> 429
-        statuses = [client.get("/admin/status").status_code for _ in range(17)]
-        assert 429 in statuses, f"expected 429 in {statuses}"
+        # 4. /admin/status enforces 15 req / 10s rate limit -> 429 + Retry-After
+        responses = [client.get("/admin/status") for _ in range(17)]
+        rl_hits = [resp for resp in responses if resp.status_code == 429]
+        assert rl_hits, f"expected 429 in {[r.status_code for r in responses]}"
+        assert rl_hits[0].headers.get("Retry-After") == "10", f"missing/unexpected Retry-After: {rl_hits[0].headers}"
 
     print("admin guards smoke test passed")
 
