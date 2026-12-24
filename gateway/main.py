@@ -9,7 +9,7 @@ from pathlib import Path
 import fakeredis.aioredis as fakeredis
 import httpx
 import redis.asyncio as aioredis
-from fastapi import FastAPI, Request, Response
+from fastapi import Depends, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, PlainTextResponse
 from gateway.circuit_breaker import CircuitBreaker
@@ -138,7 +138,7 @@ async def serve_dashboard():
     return FileResponse(DASHBOARD_FILE)
 
 
-@app.post("/admin/reload")
+@app.post("/admin/reload", dependencies=[Depends(_require_admin_key)])
 async def reload_routes():
     global ROUTE_CONFIG, ROUTES, HEALTH_PATHS
     ROUTE_CONFIG = load_routes(ROUTES_FILE)
