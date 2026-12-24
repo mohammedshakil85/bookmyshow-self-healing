@@ -27,7 +27,9 @@ METRICS = {
     "requests_total": {},
     "latency_sum_ms": {},
     "latency_count": {},
+    "latency_samples": {},
 }
+P95_TRIP_MS = 2500.0
 
 
 def _record_metric(service: str, status: int, latency_ms: float):
@@ -35,6 +37,10 @@ def _record_metric(service: str, status: int, latency_ms: float):
     METRICS["requests_total"][key] = METRICS["requests_total"].get(key, 0) + 1
     METRICS["latency_sum_ms"][service] = METRICS["latency_sum_ms"].get(service, 0.0) + latency_ms
     METRICS["latency_count"][service] = METRICS["latency_count"].get(service, 0) + 1
+    samples = METRICS["latency_samples"].setdefault(service, [])
+    samples.append(latency_ms)
+    if len(samples) > 100:
+        del samples[:-100]
 
 
 async def auto_heal_watchdog(app: FastAPI):
@@ -244,7 +250,7 @@ async def proxy(service: str, path: str, request: Request):
             f'{{"error":"Circuit Breaker OPEN - Failing fast to protect system","trace_id":"{trace_id}"}}',
             status_code=503,
             media_type="application/json",
-            headers={"X-Request-ID": trace_id, "Retry-After": "5"},
+            headers={"X-Request-ID": trace_id, "Retry-After": "5", "X-Circuit-State": "OPEN"},
         )
 
     headers = dict(request.headers)
@@ -309,7 +315,13 @@ async def proxy(service: str, path: str, request: Request):
     elif resp.status_code >= 500:
         await app.state.cb.record_failure(service, trace_id, resp.text)
     else:
-        await app.state.cb.record_success(service)
+        lat_check = (time.perf_counter() - start) * 1000
+        samples = METRICS["latency_samples"].get(service, [])
+        p95 = sorted(samples)[int(0.95 * (len(samples) - 1))] if len(samples) >= 20 else lat_check
+        if not is_chaos_control and p95 > P95_TRIP_MS and lat_check > P95_TRIP_MS:
+            await app.state.cb.record_failure(service, trace_id, f"p95 latency breach: {round(p95, 1)}ms")
+        else:
+            await app.state.cb.record_success(service)
 
     latency = round((time.perf_counter() - start) * 1000, 2)
     await push_traffic_log(app.state.redis, service, request.method, path, resp.status_code, latency, resp.text or "OK")
@@ -321,4 +333,5 @@ async def proxy(service: str, path: str, request: Request):
     }
     out_headers["X-Request-ID"] = trace_id
     out_headers["X-Gateway-Latency-Ms"] = str(latency)
+    print(f'{{"event":"proxy","service":"{service}","method":"{request.method}","status":{resp.status_code},"latency_ms":{latency},"trace_id":"{trace_id}"}}')
     return Response(content=resp.content, status_code=resp.status_code, headers=out_headers)
