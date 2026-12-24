@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env bash
+#!/usr/bin/env bash
 set -u
 cd /app/backend
 PORT=5001 node booking_service.js 2>&1 | sed 's/^/[booking] /' &
