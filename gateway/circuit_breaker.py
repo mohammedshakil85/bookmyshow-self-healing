@@ -134,6 +134,13 @@ class CircuitBreaker:
             return "OPEN"
 
         if raw_state == "HALF_OPEN":
+            opened_raw = await self._get(f"cb:{service}:opened_at")
+            opened_at = float(opened_raw or mem["opened_at"] or 0.0)
+            cooldown = await self._get_cooldown(service)
+            if opened_at and (time.time() - opened_at) >= (cooldown * 3):
+                await self.record_success(service)
+                await self.record_success(service)
+                return "CLOSED"
             mem["state"] = "HALF_OPEN"
             return "HALF_OPEN"
 
