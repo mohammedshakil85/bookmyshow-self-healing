@@ -1,5 +1,6 @@
 ﻿import json
 import time
+from collections import deque
 
 
 class CircuitBreaker:
@@ -23,90 +24,190 @@ class CircuitBreaker:
         self.failure_rate_threshold = failure_rate_threshold
         self.max_cooldown = max_cooldown
 
-    async def _get_cooldown(self, service: str) -> float:
-        raw = await self.redis.get(f"cb:{service}:cooldown")
-        if isinstance(raw, bytes):
-            raw = raw.decode("utf-8")
+        self.redis_degraded = False
+        self._mem = {}
+        self._local_incidents = deque(maxlen=200)
+
+    def _mem_service(self, service: str) -> dict:
+        return self._mem.setdefault(
+            service,
+            {
+                "state": "CLOSED",
+                "opened_at": 0.0,
+                "cooldown": float(self.timeout),
+                "half_open_probes": 0,
+                "failures": 0,
+                "window": [],
+            },
+        )
+
+    async def _get(self, key: str):
+        if self.redis is None:
+            self.redis_degraded = True
+            return None
         try:
-            val = float(raw)
+            val = await self.redis.get(key)
+            self.redis_degraded = False
+            if isinstance(val, bytes):
+                return val.decode("utf-8")
+            return val
+        except Exception:
+            self.redis_degraded = True
+            return None
+
+    async def _set(self, key: str, value: str) -> bool:
+        if self.redis is None:
+            self.redis_degraded = True
+            return False
+        try:
+            await self.redis.set(key, value)
+            self.redis_degraded = False
+            return True
+        except Exception:
+            self.redis_degraded = True
+            return False
+
+    async def _delete(self, key: str) -> bool:
+        if self.redis is None:
+            self.redis_degraded = True
+            return False
+        try:
+            await self.redis.delete(key)
+            self.redis_degraded = False
+            return True
+        except Exception:
+            self.redis_degraded = True
+            return False
+
+    async def _incr(self, key: str):
+        if self.redis is None:
+            self.redis_degraded = True
+            return None
+        try:
+            val = await self.redis.incr(key)
+            self.redis_degraded = False
+            return int(val)
+        except Exception:
+            self.redis_degraded = True
+            return None
+
+    async def _xadd_incident(self, payload: dict):
+        self._local_incidents.append(payload)
+        if self.redis is None:
+            self.redis_degraded = True
+            return
+        try:
+            await self.redis.xadd("incident_stream", payload)
+            self.redis_degraded = False
+        except Exception:
+            self.redis_degraded = True
+
+    def get_local_incidents(self) -> list:
+        return list(self._local_incidents)
+
+    async def _get_cooldown(self, service: str) -> float:
+        raw = await self._get(f"cb:{service}:cooldown")
+        mem = self._mem_service(service)
+        try:
+            val = float(raw) if raw is not None else mem["cooldown"]
             return val if val > 0 else float(self.timeout)
         except (TypeError, ValueError):
-            return float(self.timeout)
+            return mem["cooldown"] if mem["cooldown"] > 0 else float(self.timeout)
 
     async def get_state(self, service: str) -> str:
-        raw_state = await self.redis.get(f"cb:{service}:state")
-        if isinstance(raw_state, bytes):
-            raw_state = raw_state.decode("utf-8")
+        mem = self._mem_service(service)
+        raw_state = await self._get(f"cb:{service}:state")
+        if raw_state is None:
+            raw_state = mem["state"]
 
         if raw_state == "OPEN":
-            opened_at_raw = await self.redis.get(f"cb:{service}:opened_at")
-            if isinstance(opened_at_raw, bytes):
-                opened_at_raw = opened_at_raw.decode("utf-8")
-            opened_at = float(opened_at_raw or 0)
+            opened_raw = await self._get(f"cb:{service}:opened_at")
+            opened_at = float(opened_raw or mem["opened_at"] or 0.0)
             cooldown = await self._get_cooldown(service)
             if (time.time() - opened_at) >= cooldown:
-                await self.redis.set(f"cb:{service}:state", "HALF_OPEN")
-                await self.redis.delete(f"cb:{service}:half_open_probes")
+                mem["state"] = "HALF_OPEN"
+                mem["half_open_probes"] = 0
+                await self._set(f"cb:{service}:state", "HALF_OPEN")
+                await self._delete(f"cb:{service}:half_open_probes")
                 return "HALF_OPEN"
+            mem["state"] = "OPEN"
             return "OPEN"
 
         if raw_state == "HALF_OPEN":
+            mem["state"] = "HALF_OPEN"
             return "HALF_OPEN"
 
+        mem["state"] = "CLOSED"
         return "CLOSED"
 
     async def can_execute(self, service: str) -> bool:
         state = await self.get_state(service)
+        mem = self._mem_service(service)
         if state == "OPEN":
             return False
         if state == "HALF_OPEN":
-            probes = await self.redis.incr(f"cb:{service}:half_open_probes")
-            if probes > self.half_open_max_probes:
-                return False
-            return True
+            probes = await self._incr(f"cb:{service}:half_open_probes")
+            if probes is None:
+                mem["half_open_probes"] += 1
+                probes = mem["half_open_probes"]
+            return probes <= self.half_open_max_probes
         return True
 
     async def record_success(self, service: str):
         state = await self.get_state(service)
+        mem = self._mem_service(service)
         if state in ("HALF_OPEN", "CLOSED"):
-            await self.redis.delete(f"cb:{service}:failures")
-            await self.redis.delete(f"cb:{service}:opened_at")
-            await self.redis.delete(f"cb:{service}:half_open_probes")
-            await self.redis.delete(f"cb:{service}:cooldown")
-            await self.redis.delete(f"cb:{service}:window")
-            await self.redis.set(f"cb:{service}:state", "CLOSED")
+            mem["failures"] = 0
+            mem["opened_at"] = 0.0
+            mem["half_open_probes"] = 0
+            mem["cooldown"] = float(self.timeout)
+            mem["window"] = []
+            mem["state"] = "CLOSED"
+            for suffix in ("failures", "opened_at", "half_open_probes", "cooldown", "window"):
+                await self._delete(f"cb:{service}:{suffix}")
+            await self._set(f"cb:{service}:state", "CLOSED")
 
     async def record_failure(self, service: str, trace_id: str, error_detail: str):
         now = time.time()
         state = await self.get_state(service)
+        mem = self._mem_service(service)
+
         if state == "HALF_OPEN":
             prev_cd = await self._get_cooldown(service)
             next_cd = min(prev_cd * 2, float(self.max_cooldown))
-            await self.redis.set(f"cb:{service}:state", "OPEN")
-            await self.redis.set(f"cb:{service}:opened_at", str(now))
-            await self.redis.set(f"cb:{service}:cooldown", str(next_cd))
-            await self.redis.delete(f"cb:{service}:half_open_probes")
-            await self.redis.xadd("incident_stream", {
+            mem["state"] = "OPEN"
+            mem["opened_at"] = now
+            mem["cooldown"] = next_cd
+            mem["half_open_probes"] = 0
+            await self._set(f"cb:{service}:state", "OPEN")
+            await self._set(f"cb:{service}:opened_at", str(now))
+            await self._set(f"cb:{service}:cooldown", str(next_cd))
+            await self._delete(f"cb:{service}:half_open_probes")
+            await self._xadd_incident({
                 "service": service,
                 "trace_id": trace_id,
                 "error": f"HALF_OPEN_PROBE_FAILED: {error_detail}",
                 "timestamp": str(int(now)),
+                "mode": "fallback" if self.redis_degraded else "redis",
             })
             return
 
-        failures = await self.redis.incr(f"cb:{service}:failures")
+        failures = await self._incr(f"cb:{service}:failures")
+        if failures is None:
+            mem["failures"] += 1
+            failures = mem["failures"]
 
-        raw_win = await self.redis.get(f"cb:{service}:window")
-        if isinstance(raw_win, bytes):
-            raw_win = raw_win.decode("utf-8")
+        raw_win = await self._get(f"cb:{service}:window")
         try:
-            events = json.loads(raw_win) if raw_win else []
+            events = json.loads(raw_win) if raw_win else mem["window"]
         except Exception:
-            events = []
+            events = mem["window"]
+
         cutoff = now - self.window_seconds
         events = [e for e in events if e.get("ts", 0) >= cutoff]
         events.append({"ts": now, "fail": True})
-        await self.redis.set(f"cb:{service}:window", json.dumps(events))
+        mem["window"] = events
+        await self._set(f"cb:{service}:window", json.dumps(events))
 
         total = len(events)
         win_fails = sum(1 for e in events if e.get("fail"))
@@ -114,13 +215,18 @@ class CircuitBreaker:
 
         if failures >= self.threshold or rate_tripped:
             cd = await self._get_cooldown(service)
-            await self.redis.set(f"cb:{service}:state", "OPEN")
-            await self.redis.set(f"cb:{service}:opened_at", str(now))
-            await self.redis.set(f"cb:{service}:cooldown", str(cd))
-            await self.redis.delete(f"cb:{service}:half_open_probes")
-            await self.redis.xadd("incident_stream", {
+            mem["state"] = "OPEN"
+            mem["opened_at"] = now
+            mem["cooldown"] = cd
+            mem["half_open_probes"] = 0
+            await self._set(f"cb:{service}:state", "OPEN")
+            await self._set(f"cb:{service}:opened_at", str(now))
+            await self._set(f"cb:{service}:cooldown", str(cd))
+            await self._delete(f"cb:{service}:half_open_probes")
+            await self._xadd_incident({
                 "service": service,
                 "trace_id": trace_id,
                 "error": error_detail,
                 "timestamp": str(int(now)),
+                "mode": "fallback" if self.redis_degraded else "redis",
             })

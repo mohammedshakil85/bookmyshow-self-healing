@@ -1,52 +1,71 @@
-import asyncio
+﻿import asyncio
 import json
+import os
 import time
 import uuid
-from datetime import datetime, timezone
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
-import httpx
-import os
 import fakeredis.aioredis as fakeredis
+import httpx
 import redis.asyncio as aioredis
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
-from gateway.rate_limiter import RateLimiter
+from fastapi.responses import FileResponse, PlainTextResponse
 from gateway.circuit_breaker import CircuitBreaker
+from gateway.config_loader import load_routes
+from gateway.rate_limiter import RateLimiter
 from gateway.rca_engine import listen_incident_stream
 
-ROUTES = {
-    "payment": "http://127.0.0.1:8001",
-    "threadwear": "http://127.0.0.1:5000",
-    "bms_booking": "http://127.0.0.1:5001",
-    "bms_payment": "http://127.0.0.1:5002",
-}
-HEALTH_PATHS = {
-    "bms_booking": "/api/health",
-    "bms_payment": "/api/health",
-    "threadwear": "/api/products",
-    "payment": "/health",
-}
+ROUTES_FILE = Path(__file__).parent.parent / "routes.yaml"
+ROUTE_CONFIG = load_routes(ROUTES_FILE)
+ROUTES = {svc: cfg["upstream_url"] for svc, cfg in ROUTE_CONFIG.items()}
+HEALTH_PATHS = {svc: cfg.get("health_path", "/") for svc, cfg in ROUTE_CONFIG.items()}
 DASHBOARD_FILE = Path(__file__).parent / "dashboard.html"
+
+METRICS = {
+    "requests_total": {},
+    "latency_sum_ms": {},
+    "latency_count": {},
+}
+
+
+def _record_metric(service: str, status: int, latency_ms: float):
+    key = (service, status)
+    METRICS["requests_total"][key] = METRICS["requests_total"].get(key, 0) + 1
+    METRICS["latency_sum_ms"][service] = METRICS["latency_sum_ms"].get(service, 0.0) + latency_ms
+    METRICS["latency_count"][service] = METRICS["latency_count"].get(service, 0) + 1
 
 
 async def auto_heal_watchdog(app: FastAPI):
     while True:
         await asyncio.sleep(2)
-        for svc, base_url in ROUTES.items():
-            state = await app.state.redis.get(f"cb:{svc}:state")
-            ttl = await app.state.redis.ttl(f"cb:{svc}:state")
+        for svc, base_url in list(ROUTES.items()):
+            try:
+                state = await app.state.redis.get(f"cb:{svc}:state")
+                ttl = await app.state.redis.ttl(f"cb:{svc}:state")
+            except Exception:
+                state = await app.state.cb.get_state(svc)
+                ttl = -1
             if state == "OPEN" and ttl <= 0:
-                await app.state.redis.set(f"cb:{svc}:state", "HALF_OPEN")
+                try:
+                    await app.state.redis.set(f"cb:{svc}:state", "HALF_OPEN")
+                except Exception:
+                    pass
                 try:
                     probe = await app.state.client.get(f"{base_url}{HEALTH_PATHS.get(svc, '/')}")
                     if probe.status_code < 500:
                         await app.state.cb.record_success(svc)
                     else:
-                        await app.state.redis.set(f"cb:{svc}:state", "OPEN", ex=5)
+                        try:
+                            await app.state.redis.set(f"cb:{svc}:state", "OPEN", ex=5)
+                        except Exception:
+                            pass
                 except Exception:
-                    await app.state.redis.set(f"cb:{svc}:state", "OPEN", ex=5)
+                    try:
+                        await app.state.redis.set(f"cb:{svc}:state", "OPEN", ex=5)
+                    except Exception:
+                        pass
 
 
 @asynccontextmanager
@@ -83,6 +102,7 @@ app.add_middleware(
 
 
 async def push_traffic_log(redis_client, service: str, method: str, path: str, status: int, latency_ms: float, preview: str):
+    _record_metric(service, status, latency_ms)
     entry = {
         "id": str(uuid.uuid4())[:8],
         "service": service,
@@ -93,8 +113,11 @@ async def push_traffic_log(redis_client, service: str, method: str, path: str, s
         "preview": preview[:90],
         "time": datetime.now(timezone.utc).isoformat(),
     }
-    await redis_client.lpush("traffic_logs", json.dumps(entry))
-    await redis_client.ltrim("traffic_logs", 0, 39)
+    try:
+        await redis_client.lpush("traffic_logs", json.dumps(entry))
+        await redis_client.ltrim("traffic_logs", 0, 39)
+    except Exception:
+        pass
 
 
 @app.get("/dashboard")
@@ -102,24 +125,70 @@ async def serve_dashboard():
     return FileResponse(DASHBOARD_FILE)
 
 
+@app.post("/admin/reload")
+async def reload_routes():
+    global ROUTE_CONFIG, ROUTES, HEALTH_PATHS
+    ROUTE_CONFIG = load_routes(ROUTES_FILE)
+    ROUTES = {svc: cfg["upstream_url"] for svc, cfg in ROUTE_CONFIG.items()}
+    HEALTH_PATHS = {svc: cfg.get("health_path", "/") for svc, cfg in ROUTE_CONFIG.items()}
+    return {"reloaded": True, "services": list(ROUTES.keys())}
+
+
+@app.get("/metrics")
+async def prometheus_metrics():
+    lines = [
+        "# HELP gateway_requests_total Total proxied requests by service and status",
+        "# TYPE gateway_requests_total counter",
+    ]
+    for (svc, status), count in sorted(METRICS["requests_total"].items()):
+        lines.append(f'gateway_requests_total{{service="{svc}",status="{status}"}} {count}')
+
+    lines.extend([
+        "# HELP gateway_latency_avg_ms Average request latency in milliseconds",
+        "# TYPE gateway_latency_avg_ms gauge",
+    ])
+    for svc, total_ms in sorted(METRICS["latency_sum_ms"].items()):
+        cnt = max(METRICS["latency_count"].get(svc, 1), 1)
+        lines.append(f'gateway_latency_avg_ms{{service="{svc}"}} {round(total_ms / cnt, 2)}')
+
+    lines.extend([
+        "# HELP gateway_circuit_state Circuit breaker state (0=CLOSED, 1=OPEN, 2=HALF_OPEN)",
+        "# TYPE gateway_circuit_state gauge",
+    ])
+    state_map = {"CLOSED": 0, "OPEN": 1, "HALF_OPEN": 2}
+    for svc in sorted(ROUTES.keys()):
+        st = await app.state.cb.get_state(svc)
+        lines.append(f'gateway_circuit_state{{service="{svc}"}} {state_map.get(st, 0)}')
+
+    return PlainTextResponse("\n".join(lines) + "\n", media_type="text/plain; version=0.0.4")
+
+
 @app.get("/admin/status")
 async def gateway_status(service: str = "threadwear"):
     target = service if service in ROUTES else "threadwear"
     state = await app.state.cb.get_state(target)
-    failures = await app.state.redis.get(f"cb:{target}:failures") or "0"
-    ttl = await app.state.redis.ttl(f"cb:{target}:state")
+    try:
+        failures = int(await app.state.redis.get(f"cb:{target}:failures") or "0")
+        ttl = int(await app.state.redis.ttl(f"cb:{target}:state"))
+    except Exception:
+        failures = int(app.state.cb._mem_service(target)["failures"])
+        ttl = -1
     return {
         "service": target,
         "circuit_state": state,
-        "failures": int(failures),
+        "failures": failures,
         "retry_after_sec": max(ttl, 0),
+        "redis_degraded": app.state.cb.redis_degraded,
     }
 
 
 @app.get("/admin/traffic")
 async def get_traffic(service: str = ""):
-    raw_items = await app.state.redis.lrange("traffic_logs", 0, 29)
-    logs = [json.loads(item) for item in raw_items]
+    try:
+        raw_items = await app.state.redis.lrange("traffic_logs", 0, 29)
+        logs = [json.loads(item) for item in raw_items]
+    except Exception:
+        logs = []
     if service:
         logs = [item for item in logs if item.get("service") == service]
     return {"logs": logs}
@@ -127,8 +196,13 @@ async def get_traffic(service: str = ""):
 
 @app.get("/admin/incidents")
 async def get_incidents():
-    raw_items = await app.state.redis.lrange("incident_reports", 0, 19)
-    return {"incidents": [json.loads(item) for item in raw_items]}
+    try:
+        raw_items = await app.state.redis.lrange("incident_reports", 0, 19)
+        items = [json.loads(item) for item in raw_items]
+    except Exception:
+        items = []
+    local_items = app.state.cb.get_local_incidents()
+    return {"incidents": items, "fallback_incidents": local_items}
 
 
 @app.api_route("/{service}/{path:path}", methods=["GET", "POST", "PUT", "DELETE"])
@@ -136,18 +210,24 @@ async def proxy(service: str, path: str, request: Request):
     if service not in ROUTES:
         return Response('{"error":"Service not found"}', status_code=404, media_type="application/json")
 
-    trace_id = str(uuid.uuid4())
+    trace_id = request.headers.get("x-request-id") or str(uuid.uuid4())
     client_ip = request.client.host if request.client else "127.0.0.1"
     start = time.perf_counter()
     is_chaos_control = "api/chaos" in path
 
-    if not is_chaos_control and not await app.state.limiter.is_allowed(client_ip, limit=120, window_ms=10000):
+    try:
+        allowed = await app.state.limiter.is_allowed(client_ip, limit=120, window_ms=10000)
+    except Exception:
+        allowed = True
+
+    if not is_chaos_control and not allowed:
         lat = round((time.perf_counter() - start) * 1000, 2)
         await push_traffic_log(app.state.redis, service, request.method, path, 429, lat, "Too Many Requests (Rate Limit Exceeded)")
         return Response(
             f'{{"error":"Too Many Requests (Rate Limit Exceeded)","trace_id":"{trace_id}"}}',
             status_code=429,
             media_type="application/json",
+            headers={"X-Request-ID": trace_id},
         )
 
     if not is_chaos_control and not await app.state.cb.can_execute(service):
@@ -157,11 +237,15 @@ async def proxy(service: str, path: str, request: Request):
             f'{{"error":"Circuit Breaker OPEN - Failing fast to protect system","trace_id":"{trace_id}"}}',
             status_code=503,
             media_type="application/json",
+            headers={"X-Request-ID": trace_id, "Retry-After": "5"},
         )
 
     headers = dict(request.headers)
     headers.pop("host", None)
     headers["X-Request-ID"] = trace_id
+
+    route_cfg = ROUTE_CONFIG.get(service, {})
+    req_timeout = float(route_cfg.get("timeout_ms", 6000)) / 1000.0
 
     try:
         body_bytes = await request.body()
@@ -174,6 +258,7 @@ async def proxy(service: str, path: str, request: Request):
                 f'{{"error":"Upstream queue saturated - load shed","trace_id":"{trace_id}"}}',
                 status_code=503,
                 media_type="application/json",
+                headers={"X-Request-ID": trace_id},
             )
         try:
             resp = await app.state.client.request(
@@ -182,6 +267,7 @@ async def proxy(service: str, path: str, request: Request):
                 headers=headers,
                 params=request.query_params,
                 content=body_bytes,
+                timeout=req_timeout,
             )
         finally:
             app.state.upstream_sem.release()
@@ -193,6 +279,7 @@ async def proxy(service: str, path: str, request: Request):
             f'{{"error":"Upstream timeout","trace_id":"{trace_id}","detail":"{exc}"}}',
             status_code=504,
             media_type="application/json",
+            headers={"X-Request-ID": trace_id},
         )
     except httpx.RequestError as exc:
         lat = round((time.perf_counter() - start) * 1000, 2)
@@ -202,12 +289,16 @@ async def proxy(service: str, path: str, request: Request):
             f'{{"error":"Upstream unreachable","trace_id":"{trace_id}","detail":"{exc}"}}',
             status_code=502,
             media_type="application/json",
+            headers={"X-Request-ID": trace_id},
         )
 
     if is_chaos_control and path.endswith("false") and resp.status_code < 400:
         await app.state.cb.record_success(service)
-        await app.state.redis.delete(f"cb:{service}:failures")
-        await app.state.redis.set(f"cb:{service}:state", "CLOSED")
+        try:
+            await app.state.redis.delete(f"cb:{service}:failures")
+            await app.state.redis.set(f"cb:{service}:state", "CLOSED")
+        except Exception:
+            pass
     elif resp.status_code >= 500:
         await app.state.cb.record_failure(service, trace_id, resp.text)
     else:
@@ -216,7 +307,11 @@ async def proxy(service: str, path: str, request: Request):
     latency = round((time.perf_counter() - start) * 1000, 2)
     await push_traffic_log(app.state.redis, service, request.method, path, resp.status_code, latency, resp.text or "OK")
 
-    out_headers = dict(resp.headers)
+    out_headers = {
+        k: v
+        for k, v in resp.headers.items()
+        if k.lower() not in {"content-length", "transfer-encoding", "connection"}
+    }
     out_headers["X-Request-ID"] = trace_id
     out_headers["X-Gateway-Latency-Ms"] = str(latency)
     return Response(content=resp.content, status_code=resp.status_code, headers=out_headers)
