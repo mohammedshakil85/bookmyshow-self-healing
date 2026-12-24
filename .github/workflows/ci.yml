@@ -43,7 +43,10 @@ jobs:
       - name: Install test dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install "fakeredis[aioredis]" redis
+          pip install "fakeredis[aioredis]" redis fastapi httpx pyyaml
 
       - name: Run circuit breaker smoke tests
         run: python tests/test_cb_smoke.py
+
+      - name: Run admin guards smoke tests
+        run: python tests/test_admin_guards.py
