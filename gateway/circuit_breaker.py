@@ -55,6 +55,37 @@ class CircuitBreaker:
             self.redis_degraded = True
             return None
 
+    LUA_TRANSITION_SCRIPT = """
+    local cur = redis.call('GET', KEYS[1]) or 'CLOSED'
+    local target = ARGV[1]
+    local ttl = tonumber(ARGV[2]) or 0
+    if cur == 'OPEN' and target == 'CLOSED' then
+        return cur
+    end
+    redis.call('SET', KEYS[1], target)
+    if ttl > 0 then
+        redis.call('EXPIRE', KEYS[1], ttl)
+    end
+    return target
+    """
+
+    async def atomic_transition(self, service: str, target_state: str, ttl_sec: int = 0) -> str:
+        key = f"cb:{service}:state"
+        if self.redis is None or not hasattr(self.redis, "eval"):
+            self.redis_degraded = True
+            mem = self._mem_service(service)
+            mem["state"] = target_state
+            return target_state
+        try:
+            res = await self.redis.eval(self.LUA_TRANSITION_SCRIPT, 1, key, target_state, str(ttl_sec))
+            self.redis_degraded = False
+            return res.decode("utf-8") if isinstance(res, bytes) else str(res)
+        except Exception:
+            self.redis_degraded = True
+            mem = self._mem_service(service)
+            mem["state"] = target_state
+            return target_state
+
     async def _set(self, key: str, value: str) -> bool:
         if self.redis is None:
             self.redis_degraded = True
