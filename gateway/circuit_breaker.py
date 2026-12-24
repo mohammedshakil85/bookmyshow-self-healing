@@ -156,7 +156,16 @@ class CircuitBreaker:
     async def record_success(self, service: str):
         state = await self.get_state(service)
         mem = self._mem_service(service)
+        if state == "HALF_OPEN":
+            streak = int(mem.get("half_open_successes", 0)) + 1
+            mem["half_open_successes"] = streak
+            if streak < 2:
+                return
         if state in ("HALF_OPEN", "CLOSED"):
+            mem["half_open_successes"] = 0
+            mem["window"] = []
+            await self._delete(f"cb:{service}:window")
+            await self._delete(f"cb:{service}:opened_at")
             mem["failures"] = 0
             mem["opened_at"] = 0.0
             mem["half_open_probes"] = 0

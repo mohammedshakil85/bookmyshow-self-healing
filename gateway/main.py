@@ -48,22 +48,29 @@ async def auto_heal_watchdog(app: FastAPI):
                 state = await app.state.cb.get_state(svc)
                 ttl = -1
             if state == "OPEN" and ttl <= 0:
+                import time
+                now = time.time()
                 try:
                     await app.state.redis.set(f"cb:{svc}:state", "HALF_OPEN")
                 except Exception:
                     pass
                 try:
                     probe = await app.state.client.get(f"{base_url}{HEALTH_PATHS.get(svc, '/')}")
-                    if probe.status_code < 500:
-                        await app.state.cb.record_success(svc)
-                    else:
-                        try:
-                            await app.state.redis.set(f"cb:{svc}:state", "OPEN", ex=5)
-                        except Exception:
-                            pass
+                    ok = probe.status_code < 500
                 except Exception:
+                    ok = False
+                if ok:
+                    await app.state.cb.record_success(svc)
+                    await app.state.cb.record_success(svc)
+                else:
+                    mem = app.state.cb._mem_service(svc)
+                    mem["state"] = "OPEN"
+                    mem["opened_at"] = now
+                    mem["half_open_successes"] = 0
                     try:
                         await app.state.redis.set(f"cb:{svc}:state", "OPEN", ex=5)
+                        await app.state.redis.set(f"cb:{svc}:opened_at", str(now))
+                        await app.state.redis.delete(f"cb:{svc}:half_open_probes")
                     except Exception:
                         pass
 
