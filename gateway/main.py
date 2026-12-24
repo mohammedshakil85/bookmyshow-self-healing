@@ -157,6 +157,25 @@ def _require_admin_key(x_admin_key: str | None = Header(default=None, alias="X-A
         raise HTTPException(status_code=401, detail="Unauthorized admin action")
 
 
+
+@app.middleware("http")
+async def request_context_middleware(request: Request, call_next):
+    import json, time, uuid
+    req_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
+    start_t = time.perf_counter()
+    response = await call_next(request)
+    elapsed_ms = round((time.perf_counter() - start_t) * 1000, 2)
+    response.headers["X-Request-ID"] = req_id
+    print(json.dumps({
+        "event": "http_request",
+        "request_id": req_id,
+        "method": request.method,
+        "path": request.url.path,
+        "status": response.status_code,
+        "latency_ms": elapsed_ms,
+    }))
+    return response
+
 @app.get("/healthz")
 async def healthz():
     return {"status": "ok"}
