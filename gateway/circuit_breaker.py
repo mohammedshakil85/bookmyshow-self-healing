@@ -161,7 +161,9 @@ class CircuitBreaker:
         return True
 
     async def record_success(self, service: str):
-        state = await self.get_state(service)
+        mem_check = self._mem_service(service)
+        raw_check = await self._get(f"cb:{service}:state")
+        state = raw_check or mem_check["state"]
         mem = self._mem_service(service)
         if state == "HALF_OPEN":
             streak = int(mem.get("half_open_successes", 0)) + 1
