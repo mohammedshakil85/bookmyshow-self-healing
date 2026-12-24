@@ -4,3 +4,5 @@ httpx
 fakeredis
 google-genai
 python-dotenv
+
+PyYAML
